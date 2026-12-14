@@ -21,7 +21,7 @@ avec une interface proche de l'app officielle et les publicités bloquées.
 - `Flux/DebugConsole.swift` : outils de test (versions Debug seulement) :
   mode muet `defaults write com.perso.flux FluxTestMute -bool YES`, et console `Documents/flux-command.js`.
 - Dépôt : github.com/loanbtx/Flux (privé, branche `main`).
-- Dossier : `~/Dropbox/Claude Code/Flux` (avant : `~/Developer/Flux`), synchronisé entre le Mac mini et le MacBook.
+- Dossier : `~/Dropbox/00_Claude_Code/Flux` (avant : `~/Developer/Flux`), synchronisé entre le Mac mini et le MacBook.
 
 ## Compiler et installer
 - Projet Xcode `Flux.xcodeproj`, iOS 17 minimum, identifiant `com.perso.flux`, équipe de signature `Y8KCT8R6V7`.
@@ -35,4 +35,4 @@ avec une interface proche de l'app officielle et les publicités bloquées.
 
 ## Journal
 <!-- À mettre à jour en fin de séance : date, ce qui a été fait, ce qui reste. -->
-- 2026-12-14 : rangé dans Dropbox/Claude Code, mis sous git et sur GitHub (dépôt privé).
+- 2026-12-14 : rangé dans Dropbox/00_Claude_Code, mis sous git et sur GitHub (dépôt privé).
