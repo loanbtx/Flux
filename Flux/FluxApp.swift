@@ -12,13 +12,19 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // Le son joue même quand le bouton silencieux de l'iPhone est activé.
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        // Les fenêtres gardées par l'ancienne version (SwiftUI pur) font planter l'app
+        // au démarrage : on les supprime pour repartir sur une fenêtre neuve.
+        for session in application.openSessions
+        where session.configuration.delegateClass != SceneDelegate.self {
+            application.requestSceneSessionDestruction(session, options: nil)
+        }
         return true
     }
 
     func application(_ application: UIApplication,
                      configurationForConnecting connectingSceneSession: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
-        let config = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
+        let config = UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)
         config.delegateClass = SceneDelegate.self
         return config
     }
