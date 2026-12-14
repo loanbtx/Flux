@@ -50,19 +50,24 @@ final class PlayerModel: ObservableObject {
               let state = try? JSONDecoder().decode(State.self, from: Data(json.utf8))
         else { return }
 
-        hasVideo = state.ok && state.onWatch
+        // On ne touche qu'aux valeurs qui changent : chaque écriture redessine l'interface.
+        set(\.hasVideo, state.ok && state.onWatch)
         guard state.ok else { return }
-        time = state.t ?? 0
-        duration = state.d ?? 0
-        isPaused = state.paused ?? true
-        isAd = state.inAd ?? false
-        title = state.title ?? ""
-        qualities = (state.qualities ?? []).filter { $0 != "auto" }
-        quality = state.quality ?? ""
-        tracks = state.tracks ?? []
-        track = state.track
-        rates = state.rates ?? []
-        rate = state.rate ?? 1
+        set(\.time, state.t ?? 0)
+        set(\.duration, state.d ?? 0)
+        set(\.isPaused, state.paused ?? true)
+        set(\.isAd, state.inAd ?? false)
+        set(\.title, state.title ?? "")
+        set(\.qualities, (state.qualities ?? []).filter { $0 != "auto" })
+        set(\.quality, state.quality ?? "")
+        set(\.tracks, state.tracks ?? [])
+        set(\.track, state.track)
+        set(\.rates, state.rates ?? [])
+        set(\.rate, state.rate ?? 1)
+    }
+
+    private func set<V: Equatable>(_ key: ReferenceWritableKeyPath<PlayerModel, V>, _ value: V) {
+        if self[keyPath: key] != value { self[keyPath: key] = value }
     }
 
     // MARK: Commandes

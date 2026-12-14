@@ -67,17 +67,27 @@ struct ContentView: View {
         let recede = app.playerMode == .closed ? 0 : layout.feedRecede
         return ZStack(alignment: .top) {
             (isLandscape ? Color.black : app.topColor)
+            // La page passe sous la barre d'état (elle s'y décale elle-même, voir Scripts) ;
+            // un flou natif garde l'heure lisible quand le fil défile dessous.
             WebViewHost(webView: app.browser)
-                .padding(.top, isLandscape ? 0 : insets.top)
+            if !isLandscape {
+                Rectangle()
+                    .fill(app.topIsDark ? AnyShapeStyle(Color.black.opacity(0.8)) : AnyShapeStyle(.bar))
+                    .frame(height: insets.top)
+                    .allowsHitTesting(false)
+            }
+            // Au repos (lecteur déplié), le fil est entièrement noir : une seule surface
+            // à l'écran. Il ne réapparaît, en retrait, que pendant le geste.
             Color.black
-                .opacity(0.4 * recede)
+                .opacity(0.4 * recede + 0.6 * pow(recede, 4))
                 .allowsHitTesting(false)
         }
         .frame(width: layout.size.width, height: layout.size.height)
         .clipShape(RoundedRectangle(cornerRadius: 16 * recede, style: .continuous))
         .scaleEffect(1 - 0.08 * recede, anchor: .top)
         .offset(y: max(0, insets.top - 10) * recede)
-        .opacity(layout.fullscreen ? 0 : 1)
+        // Entièrement couvert au repos : on le masque, sinon son bord reste visible.
+        .opacity(layout.fullscreen || recede > 0.995 ? 0 : 1)
         .allowsHitTesting(app.playerMode != .expanded)
     }
 
@@ -112,10 +122,6 @@ struct ContentView: View {
                 .offset(x: layout.webOrigin.x, y: layout.webOrigin.y)
                 .allowsHitTesting(app.playerMode == .expanded)
 
-            if layout.showsGrabber {
-                grabber(layout)
-            }
-
             if layout.fullscreen {
                 FullscreenControls(model: app.playerModel, insets: insets,
                                    onExit: { app.exitFullscreen() },
@@ -143,30 +149,6 @@ struct ContentView: View {
         .offset(x: layout.card.minX, y: layout.card.minY)
     }
 
-    /// Poignée en haut du lecteur déplié : toucher = réduire, tirer = le lecteur suit.
-    private func grabber(_ layout: PlayerLayout) -> some View {
-        Button { app.minimize() } label: {
-            Capsule()
-                .fill(.white.opacity(0.9))
-                .frame(width: 38, height: 5)
-                .shadow(color: .black.opacity(0.4), radius: 3)
-                .frame(width: 88, height: 26)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Réduire le lecteur")
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 4, coordinateSpace: .global)
-                .onChanged { value in app.drag = max(0, value.translation.height) }
-                .onEnded { value in
-                    app.endPlayerDrag(translation: value.translation.height,
-                                      velocity: value.predictedEndTranslation.height - value.translation.height)
-                }
-        )
-        .opacity(Double(layout.p))
-        .position(x: layout.size.width / 2, y: layout.webOrigin.y + 13)
-    }
-
     private func miniDragChanged(_ dy: CGFloat) {
         if dy < 0 && !isLandscape {
             app.drag = -dy
@@ -188,8 +170,6 @@ struct PlayerLayout {
     static let barHeight: CGFloat = 64
     static let barMargin: CGFloat = 8
     static let thumbPadding: CGFloat = 7
-    /// Espace entre la barre d'état et le haut de la carte du lecteur.
-    static let cardGap: CGFloat = 10
     static let cardCorner: CGFloat = 16
     static let barCorner: CGFloat = 18
     static let thumbCorner: CGFloat = 9
@@ -215,7 +195,6 @@ struct PlayerLayout {
     /// Le contenu du mini-lecteur (titre, boutons) disparaît vite quand on le déplie.
     var miniOpacity: Double { Double(max(0, 1 - p * 2.5)) }
     var feedRecede: CGFloat { fullscreen ? 0 : p }
-    var showsGrabber: Bool { !fullscreen && p > 0.01 }
 
     init(size: CGSize, insets: EdgeInsets, landscape: Bool, mode: AppModel.PlayerMode, drag: CGFloat) {
         self.size = size
@@ -243,8 +222,9 @@ struct PlayerLayout {
             return
         }
 
-        // Lecteur déplié : une carte sous la barre d'état.
-        let top = insets.top + Self.cardGap
+        // Lecteur déplié : collé sous la barre d'état, sans coins arrondis au repos ;
+        // les coins apparaissent dès que le geste commence.
+        let top = insets.top
         let expanded = CGRect(x: 0, y: top, width: width, height: height - top)
         // À l'horizontale, seul le mini-lecteur existe hors plein écran : la vidéo
         // remplit alors une vue au format 16:9.
@@ -261,12 +241,13 @@ struct PlayerLayout {
         webScale = lerp(miniScale, 1, p)
         webOrigin = CGPoint(x: lerp(thumb.minX, 0, p), y: lerp(thumb.minY, top, p))
         maskHeight = lerp(webSize.width * 9 / 16, webSize.height, p)
-        maskCorner = lerp(Self.thumbCorner, Self.cardCorner, p) / webScale
+        let restCorner = Self.cardCorner * min(1, (1 - p) * 6)
+        maskCorner = lerp(Self.thumbCorner, restCorner, p) / webScale
         card = CGRect(x: lerp(bar.minX, expanded.minX, p),
                       y: lerp(bar.minY, expanded.minY, p),
                       width: lerp(bar.width, expanded.width, p),
                       height: lerp(bar.height, expanded.height, p))
-        cardCorner = lerp(Self.barCorner, Self.cardCorner, p)
+        cardCorner = lerp(Self.barCorner, restCorner, p)
     }
 }
 

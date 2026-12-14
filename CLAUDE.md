@@ -25,7 +25,11 @@ avec une interface proche de l'app officielle et les publicités bloquées.
 
 ## Principes de l'interface
 - Inspiration : les interactions de Taras (@tar_uniqueee, designer chez Shopify), notamment son « Music player expand interaction ».
-- Le lecteur déplié est une carte sous la barre d'état ; derrière, le fil recule (plus petit, assombri).
+- Le lecteur déplié est une seule surface collée sous la barre d'état (pas de fil visible derrière, pas de poignée) :
+  avec les commentaires de YouTube par-dessus, plusieurs couches devenaient confuses. Le fil ne réapparaît,
+  en retrait et assombri, que pendant le geste vers le mini-lecteur.
+- Le fil passe sous la barre d'état (flou natif par-dessus) : l'en-tête de YouTube est décalé en CSS avec
+  `env(safe-area-inset-top)` (voir `Scripts.swift`).
 - Une seule mise en page continue entre mini-lecteur et lecteur déplié, qui suit le doigt.
 - La vue web du lecteur ne change jamais de taille pendant ces transitions : on la rétrécit à l'affichage
   (échelle + masque), sinon YouTube recalcule sa page à chaque image et ça saccade.
@@ -52,3 +56,6 @@ avec une interface proche de l'app officielle et les publicités bloquées.
   entrée/sortie du plein écran, gestes tirer/pousser, panneau de réglages, vitesse). Reste à tester sur l'iPhone.
   Piège : le geste « tirer la vidéo vers le bas » est posé sur un conteneur autour de la vue web du lecteur.
   Posé sur la vue web, WebKit l'annule ; posé sur la vue racine, il bloque les boutons SwiftUI.
+- 2026-12-15 : premier essai sur iPhone. Plantage au démarrage corrigé (scène déclarée dans `Flux-Info.plist`).
+  Bande blanche en haut du fil supprimée, lecteur déplié simplifié, script du fil allégé (fluidité),
+  pubs sautées sans accélération ×16 (son décalé au démarrage). Le son est à revérifier sur l'iPhone.

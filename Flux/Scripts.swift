@@ -47,6 +47,20 @@ enum Scripts {
         html.flux-player #player-container-id { top: 0 !important; }
         html.flux-player ytm-app > div:first-child:empty { display: none !important; }
 
+        /* Fil : la vue web passe sous la barre d'état ; l'en-tête et la barre de filtres
+           de YouTube se décalent d'autant, et sortent entièrement quand ils se cachent. */
+        html.flux-browser ytm-mobile-topbar-renderer {
+          padding-top: env(safe-area-inset-top) !important;
+          background: var(--yt-spec-base-background, #fff);
+        }
+        html.flux-browser ytm-mobile-topbar-renderer.out {
+          top: calc(-48px - env(safe-area-inset-top)) !important;
+        }
+        html.flux-browser #app { padding-top: calc(48px + env(safe-area-inset-top)) !important; }
+        html.flux-browser .chip-bar:not(.filter-chip-bar-out) {
+          transform: translateY(env(safe-area-inset-top)) !important;
+        }
+
         html.flux-landscape, html.flux-landscape body { overflow: hidden !important; }
         html.flux-landscape #player-container-id {
           position: fixed !important;
@@ -98,7 +112,7 @@ enum Scripts {
 
       let landscape = false;
       let mutedByFlux = false;
-      let speededByFlux = false;
+      let resyncAfterAd = false;
       let adStartedAt = 0;      // horodatage du début de la pub en cours (0 = pas de pub)
       let adCount = 0;
 
@@ -113,7 +127,7 @@ enum Scripts {
         style.id = 'flux-style';
         style.textContent = CSS;
         (document.head || document.documentElement).appendChild(style);
-        if (ROLE === 'player') document.documentElement.classList.add('flux-player');
+        document.documentElement.classList.add(ROLE === 'player' ? 'flux-player' : 'flux-browser');
       }
 
       function applyLandscape() {
@@ -180,19 +194,23 @@ enum Scripts {
         if (inAd) {
           document.querySelectorAll(SKIP_BUTTONS).forEach(b => b.click());
           if (!video.muted) { video.muted = true; mutedByFlux = true; }
-          try {
-            if (video.playbackRate !== 16) { video.playbackRate = 16; speededByFlux = true; }
-          } catch (e) {}
+          // On saute à la fin de la pub. Pas d'accélération (×16) : en revenant à ×1,
+          // WebKit décalait parfois le son par rapport à l'image.
           if (isFinite(video.duration) && video.duration > 0 &&
               video.currentTime < video.duration - 0.2) {
             video.currentTime = video.duration - 0.1;
           }
+          resyncAfterAd = true;
         } else {
           if (mutedByFlux && !window.__fluxTestMute) { video.muted = false; }
           mutedByFlux = false;
-          if (speededByFlux) {
-            try { video.playbackRate = 1; } catch (e) {}
-            speededByFlux = false;
+          if (video.playbackRate > 2) { try { video.playbackRate = 1; } catch (e) {} }
+          // Après une pub, la vidéo repart sur le même élément : un saut sur place
+          // force WebKit à recaler le son sur l'image.
+          if (resyncAfterAd && !video.paused && video.readyState >= 3) {
+            resyncAfterAd = false;
+            const t = video.currentTime;
+            setTimeout(() => { if (!adStartedAt) video.currentTime = t + 0.25; }, 250);
           }
         }
       }
@@ -200,8 +218,8 @@ enum Scripts {
       // Boutons « Ouvrir app » : repérés par leur texte, plus stable que leurs classes.
       const OPEN_APP = /^(ouvrir( l['’])? ?app(li(cation)?)?|open( the)? app)$/i;
       function hideOpenAppButtons() {
-        document.querySelectorAll('button, a, ytm-button-renderer').forEach(el => {
-          if (el.dataset.fluxChecked) return;
+        document.querySelectorAll('button:not([data-flux-checked]), a:not([data-flux-checked]), ' +
+                                  'ytm-button-renderer:not([data-flux-checked])').forEach(el => {
           const text = (el.textContent || '').trim();
           if (text && text.length < 30 && OPEN_APP.test(text)) {
             (el.closest('ytm-button-renderer') || el).style.setProperty('display', 'none', 'important');
@@ -212,8 +230,19 @@ enum Scripts {
 
       // Couleur du haut de la page, envoyée à l'app pour colorer la barre d'état.
       let lastTopColor = '';
+      let safeTopProbe = null;
+      function safeTop() {
+        if (!safeTopProbe) {
+          safeTopProbe = document.createElement('div');
+          safeTopProbe.style.cssText = 'position:fixed;top:0;left:0;width:0;visibility:hidden;' +
+                                       'pointer-events:none;height:env(safe-area-inset-top)';
+          document.documentElement.appendChild(safeTopProbe);
+        }
+        return safeTopProbe.offsetHeight;
+      }
       function reportTopColor() {
-        let el = document.elementFromPoint(window.innerWidth / 2, 2);
+        // Juste sous la barre d'état (la page passe dessous).
+        let el = document.elementFromPoint(window.innerWidth / 2, safeTop() + 2);
         let color = '';
         while (el) {
           const bg = getComputedStyle(el).backgroundColor;
@@ -227,12 +256,16 @@ enum Scripts {
         }
       }
 
+      // Le fil n'a pas de vidéo à surveiller : il tourne moins souvent, pour ne pas
+      // gêner le défilement. Le lecteur garde un rythme rapide pour les pubs.
+      let tickCount = 0;
       function tick() {
+        tickCount++;
         if (window.__fluxTestMute) document.querySelectorAll('video').forEach(v => { v.muted = true; });
         ensureStyle();
         applyLandscape();
-        skipAds();
-        hideOpenAppButtons();
+        if (ROLE === 'player') skipAds();
+        if (ROLE === 'browser' || tickCount % 5 === 0) hideOpenAppButtons();
         if (ROLE === 'browser') reportTopColor();
         if (typeof checkRedirect === 'function') checkRedirect();
       }
@@ -450,7 +483,7 @@ enum Scripts {
         stats() { return {adCount, inAd: !!adStartedAt}; }
       };
 
-      setInterval(tick, 200);
+      setInterval(tick, ROLE === 'player' ? 200 : 500);
       document.addEventListener('DOMContentLoaded', tick);
       tick();
     })();
