@@ -1,13 +1,20 @@
 import SwiftUI
+import UIKit
 
 /// Commandes du lecteur en plein écran, façon app YouTube :
 /// - toucher : affiche / masque les commandes
-/// - double-toucher à gauche / à droite : recule / avance de 10 s
+/// - double-toucher à gauche / à droite : recule / avance de 10 s (les appuis se cumulent)
 /// - balayer vers le bas : quitte le plein écran
-/// - barre de lecture large, facile à attraper au doigt
+/// - barre de lecture large, facile à attraper au doigt, avec le temps visé au-dessus
+///
+/// Disposition :
+/// - en haut : réduire (mini-lecteur), titre, vitesse, sous-titres, réglages ;
+/// - au centre : −10 s, lecture/pause, +10 s (symétrique, lecture au milieu) ;
+/// - en bas : temps, vidéo suivante, quitter le plein écran, barre de lecture.
 struct PlayerOverlay: View {
     @ObservedObject var model: PlayerModel
     var onExit: () -> Void
+    var onMinimize: () -> Void
 
     @State private var controlsVisible = true
     @State private var hideTask: Task<Void, Never>?
@@ -33,18 +40,17 @@ struct PlayerOverlay: View {
                     .transition(.opacity)
             }
             if let panel {
-                panelView(panel)
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                panelLayer(panel)
+                    .transition(.opacity)
             }
         }
         .offset(y: dragDown * 0.4)
         .animation(.easeOut(duration: 0.2), value: controlsVisible)
-        .animation(.easeOut(duration: 0.2), value: panel)
+        .animation(.spring(response: 0.3, dampingFraction: 0.9), value: panel)
         .onAppear { showControls() }
         .onChange(of: model.isPaused) { _, paused in
             if paused { showControls(autoHide: false) } else { scheduleHide() }
         }
-        .statusBarHidden(true)
     }
 
     // MARK: Gestes
@@ -56,6 +62,7 @@ struct PlayerOverlay: View {
                 .onTapGesture(count: 2, coordinateSpace: .local) { location in
                     let forward = location.x > geo.size.width / 2
                     model.seek(by: forward ? 10 : -10)
+                    Haptics.tap()
                     let previous = seekFlash?.forward == forward ? (seekFlash?.seconds ?? 0) : 0
                     seekFlash = SeekFlash(forward: forward, seconds: previous + 10)
                     let flash = seekFlash
@@ -90,12 +97,12 @@ struct PlayerOverlay: View {
             GeometryReader { geo in
                 VStack(spacing: 6) {
                     Image(systemName: flash.forward ? "forward.fill" : "backward.fill")
-                        .font(.title)
+                        .font(.title2)
                     Text("\(flash.seconds) s")
-                        .font(.headline)
+                        .font(.headline.monospacedDigit())
                 }
                 .foregroundStyle(.white)
-                .frame(width: 130, height: 130)
+                .frame(width: 120, height: 120)
                 .background(.black.opacity(0.35), in: Circle())
                 .position(x: flash.forward ? geo.size.width * 0.8 : geo.size.width * 0.2,
                           y: geo.size.height / 2)
@@ -110,10 +117,10 @@ struct PlayerOverlay: View {
     private var controls: some View {
         ZStack {
             LinearGradient(stops: [
-                .init(color: .black.opacity(0.65), location: 0),
-                .init(color: .clear, location: 0.3),
-                .init(color: .clear, location: 0.6),
-                .init(color: .black.opacity(0.75), location: 1)
+                .init(color: .black.opacity(0.6), location: 0),
+                .init(color: .clear, location: 0.28),
+                .init(color: .clear, location: 0.62),
+                .init(color: .black.opacity(0.7), location: 1)
             ], startPoint: .top, endPoint: .bottom)
             .ignoresSafeArea()
             .allowsHitTesting(false)
@@ -125,44 +132,69 @@ struct PlayerOverlay: View {
                 Spacer()
                 bottomBar
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
         }
         .foregroundStyle(.white)
+        .buttonStyle(PressableStyle())
     }
 
     private var topBar: some View {
-        HStack(spacing: 16) {
-            iconButton("chevron.down", size: 22, label: "Quitter le plein écran") { onExit() }
+        HStack(spacing: 4) {
+            iconButton("chevron.down", size: 20, label: "Réduire en mini-lecteur") { onMinimize() }
             Text(model.title)
                 .font(.headline)
                 .lineLimit(1)
-            Spacer(minLength: 12)
-            captionsMenu
-            settingsMenu
+                .padding(.leading, 4)
+            Spacer(minLength: 16)
+            // Vitesse : accès direct, la valeur actuelle reste visible.
+            Button { openPanel(.speed) } label: {
+                Text(model.rate == 1 ? "1×" : String(format: "%g×", model.rate))
+                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                    .padding(.horizontal, 10)
+                    .frame(height: 30)
+                    .background(.white.opacity(model.rate == 1 ? 0.15 : 0.3), in: Capsule())
+                    .frame(minWidth: 52, minHeight: 52)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Vitesse de lecture : \(PlayerModel.rateLabel(model.rate))")
+            // Sous-titres : toucher = activer / couper ; appui long = choisir la langue.
+            iconButton(model.track != nil ? "captions.bubble.fill" : "captions.bubble", size: 20,
+                       label: model.track != nil ? "Couper les sous-titres" : "Activer les sous-titres") {
+                model.toggleCaptions(); Haptics.select(); bump()
+            }
+            .simultaneousGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in openPanel(.captions) })
+            .disabled(model.tracks.isEmpty)
+            .opacity(model.tracks.isEmpty ? 0.35 : 1)
+            iconButton("gearshape", size: 20, label: "Réglages") { openPanel(.settings) }
         }
     }
 
     private var centerButtons: some View {
-        HStack(spacing: 64) {
-            iconButton("gobackward.10", size: 30, label: "Reculer de 10 secondes") { model.seek(by: -10); bump() }
+        HStack(spacing: 56) {
+            iconButton("gobackward.10", size: 28, label: "Reculer de 10 secondes") {
+                model.seek(by: -10); Haptics.tap(); bump()
+            }
             Button {
                 model.togglePlay(); bump()
             } label: {
                 Image(systemName: model.isPaused ? "play.fill" : "pause.fill")
-                    .font(.system(size: 42))
-                    .frame(width: 84, height: 84)
+                    .font(.system(size: 36))
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(width: 76, height: 76)
                     .background(.black.opacity(0.35), in: Circle())
+                    .contentShape(Circle())
             }
             .accessibilityLabel(model.isPaused ? "Lecture" : "Pause")
-            iconButton("goforward.10", size: 30, label: "Avancer de 10 secondes") { model.seek(by: 10); bump() }
-            iconButton("forward.end.fill", size: 24, label: "Vidéo suivante") { model.next(); bump() }
+            iconButton("goforward.10", size: 28, label: "Avancer de 10 secondes") {
+                model.seek(by: 10); Haptics.tap(); bump()
+            }
         }
     }
 
     private var bottomBar: some View {
-        VStack(spacing: 4) {
-            HStack {
+        VStack(spacing: 0) {
+            HStack(spacing: 4) {
                 Text("\(PlayerModel.timeLabel(scrubTime ?? model.time)) / \(PlayerModel.timeLabel(model.duration))")
                     .font(.subheadline.monospacedDigit())
                 if model.isAd {
@@ -171,9 +203,11 @@ struct PlayerOverlay: View {
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .background(.yellow.opacity(0.85), in: Capsule())
                         .foregroundStyle(.black)
+                        .padding(.leading, 8)
                 }
                 Spacer()
-                iconButton("arrow.down.right.and.arrow.up.left", size: 20, label: "Quitter le plein écran") { onExit() }
+                iconButton("forward.end.fill", size: 18, label: "Vidéo suivante") { model.next(); bump() }
+                iconButton("arrow.down.right.and.arrow.up.left", size: 18, label: "Quitter le plein écran") { onExit() }
             }
             ScrubBar(
                 time: scrubTime ?? model.time,
@@ -188,21 +222,12 @@ struct PlayerOverlay: View {
         }
     }
 
-    // MARK: Réglages (panneau latéral)
-
-    private var captionsMenu: some View {
-        iconButton(model.track != nil ? "captions.bubble.fill" : "captions.bubble", size: 22,
-                   label: "Sous-titres") { openPanel(.captions) }
-            .disabled(model.tracks.isEmpty)
-            .opacity(model.tracks.isEmpty ? 0.4 : 1)
-    }
-
-    private var settingsMenu: some View {
-        iconButton("gearshape", size: 22, label: "Réglages") { openPanel(.settings) }
-    }
+    // MARK: Réglages (panneau flottant à droite, à portée du pouce)
 
     private func openPanel(_ p: Panel) {
         hideTask?.cancel()
+        Haptics.select()
+        panelOpenedFromSettings = false
         withAnimation { panel = p }
     }
 
@@ -211,120 +236,162 @@ struct PlayerOverlay: View {
         scheduleHide()
     }
 
-    @ViewBuilder
-    private func panelView(_ p: Panel) -> some View {
+    private func panelLayer(_ p: Panel) -> some View {
         ZStack(alignment: .trailing) {
             // Toucher en dehors du panneau le ferme.
-            Color.black.opacity(0.35)
+            Color.black.opacity(0.3)
                 .ignoresSafeArea()
                 .onTapGesture { closePanel() }
 
             VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    if p != .settings && p != .captions {
+                HStack(spacing: 0) {
+                    if p != .settings && panelOpenedFromSettings {
                         Button { withAnimation { panel = .settings } } label: {
                             Image(systemName: "chevron.left").font(.headline)
                                 .frame(width: 44, height: 44).contentShape(Rectangle())
                         }
+                        .accessibilityLabel("Retour")
                     }
-                    Text(panelTitle(p)).font(.headline)
+                    Text(panelTitle(p))
+                        .font(.headline)
+                        .padding(.leading, p == .settings ? 8 : 0)
                     Spacer()
                     Button { closePanel() } label: {
-                        Image(systemName: "xmark").font(.headline)
+                        Image(systemName: "xmark").font(.subheadline.weight(.semibold))
+                            .frame(width: 30, height: 30)
+                            .background(.white.opacity(0.15), in: Circle())
                             .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
                     .accessibilityLabel("Fermer")
                 }
-                .padding(.leading, 16).padding(.trailing, 8)
+                .padding(.leading, 8).padding(.trailing, 4).padding(.top, 4)
 
-                Divider().overlay(.white.opacity(0.2))
-
-                ScrollView {
-                    VStack(spacing: 0) { panelRows(p) }
+                // Le panneau épouse son contenu, et ne défile que s'il est trop haut.
+                ViewThatFits(in: .vertical) {
+                    panelList(p)
+                    ScrollView { panelList(p) }
                 }
             }
-            .frame(width: 330)
-            .frame(maxHeight: .infinity)
-            .background(Color(white: 0.12).opacity(0.97))
-            .foregroundStyle(.white)
+            .frame(width: 300)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .environment(\.colorScheme, .dark)
+            .padding(.vertical, 12)
+            .padding(.trailing, 12)
+            .transition(.move(edge: .trailing))
         }
+        .foregroundStyle(.white)
+        .buttonStyle(.plain)
     }
+
+    private func panelList(_ p: Panel) -> some View {
+        VStack(spacing: 0) { panelContent(p) }
+            .padding(.bottom, 8)
+    }
+
+    /// Le panneau a été ouvert depuis « Réglages » (et non par un raccourci) : il a un retour.
+    @State private var panelOpenedFromSettings = false
 
     private func panelTitle(_ p: Panel) -> String {
         switch p {
         case .settings: "Réglages"
         case .quality: "Qualité"
-        case .speed: "Vitesse de lecture"
+        case .speed: "Vitesse"
         case .captions: "Sous-titres"
         }
     }
 
+    private func goTo(_ p: Panel) {
+        panelOpenedFromSettings = true
+        withAnimation { panel = p }
+    }
+
     @ViewBuilder
-    private func panelRows(_ p: Panel) -> some View {
+    private func panelContent(_ p: Panel) -> some View {
         switch p {
         case .settings:
             if !model.qualities.isEmpty {
                 row(icon: "slider.horizontal.3", title: "Qualité",
-                    detail: PlayerModel.qualityLabel(model.quality), chevron: true) {
-                    withAnimation { panel = .quality }
-                }
+                    detail: PlayerModel.qualityLabel(model.quality), chevron: true) { goTo(.quality) }
             }
             row(icon: "speedometer", title: "Vitesse",
-                detail: PlayerModel.rateLabel(model.rate), chevron: true) {
-                withAnimation { panel = .speed }
-            }
+                detail: PlayerModel.rateLabel(model.rate), chevron: true) { goTo(.speed) }
             if !model.tracks.isEmpty {
                 row(icon: "captions.bubble", title: "Sous-titres",
                     detail: model.tracks.first { $0.code == model.track }?.name ?? "Désactivés",
-                    chevron: true) {
-                    withAnimation { panel = .captions }
-                }
+                    chevron: true) { goTo(.captions) }
             }
         case .quality:
             ForEach(model.qualities, id: \.self) { q in
                 row(title: PlayerModel.qualityLabel(q), checked: q == model.quality) {
-                    model.setQuality(q); closePanel()
+                    model.setQuality(q); Haptics.select(); closePanel()
                 }
             }
         case .speed:
-            ForEach(model.rates, id: \.self) { r in
-                row(title: PlayerModel.rateLabel(r), checked: r == model.rate) {
-                    model.setRate(r); closePanel()
-                }
-            }
+            speedGrid
         case .captions:
             row(title: "Désactivés", checked: model.track == nil) {
-                model.setCaptions(nil); closePanel()
+                model.setCaptions(nil); Haptics.select(); closePanel()
             }
             ForEach(model.tracks) { t in
                 row(title: t.name, checked: t.code == model.track) {
-                    model.setCaptions(t.code); closePanel()
+                    model.setCaptions(t.code); Haptics.select(); closePanel()
                 }
             }
         }
+    }
+
+    /// Vitesses en grille de pastilles : tout est visible d'un coup, sans faire défiler.
+    private var speedGrid: some View {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
+        return LazyVGrid(columns: columns, spacing: 8) {
+            ForEach(model.rates, id: \.self) { r in
+                let selected = r == model.rate
+                Button {
+                    model.setRate(r); Haptics.select(); closePanel()
+                } label: {
+                    Text(String(format: "%g×", r))
+                        .font(.subheadline.weight(selected ? .bold : .regular).monospacedDigit())
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                        .background(selected ? Color.white : Color.white.opacity(0.12),
+                                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .foregroundStyle(selected ? Color.black : Color.white)
+                }
+                .accessibilityLabel(PlayerModel.rateLabel(r))
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 4)
     }
 
     private func row(icon: String? = nil, title: String, detail: String? = nil,
                      checked: Bool = false, chevron: Bool = false,
                      action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 if let icon {
                     Image(systemName: icon).frame(width: 24)
                 } else {
-                    Image(systemName: "checkmark").frame(width: 24).opacity(checked ? 1 : 0)
+                    Image(systemName: "checkmark").font(.subheadline.weight(.bold))
+                        .frame(width: 24).opacity(checked ? 1 : 0)
                 }
-                Text(title)
-                Spacer()
-                if let detail { Text(detail).foregroundStyle(.white.opacity(0.6)) }
-                if chevron { Image(systemName: "chevron.right").foregroundStyle(.white.opacity(0.6)) }
+                Text(title).fontWeight(checked ? .semibold : .regular)
+                Spacer(minLength: 8)
+                if let detail {
+                    Text(detail).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                }
+                if chevron {
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.5))
+                }
             }
             .font(.body)
-            .padding(.horizontal, 16)
-            .frame(height: 52)
+            .padding(.horizontal, 14)
+            .frame(height: 48)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .accessibilityAddTraits(checked ? .isSelected : [])
     }
 
     private func iconButton(_ name: String, size: CGFloat, label: String,
@@ -359,7 +426,24 @@ struct PlayerOverlay: View {
     }
 }
 
+/// Bouton qui s'enfonce légèrement sous le doigt.
+private struct PressableStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.9 : 1)
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+/// Retours haptiques.
+enum Haptics {
+    static func tap() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+    static func select() { UISelectionFeedbackGenerator().selectionChanged() }
+}
+
 /// Barre de lecture : zone tactile haute (44 pt) pour une fine barre visible.
+/// Pendant le glissement, la barre grossit et le temps visé s'affiche au-dessus du doigt.
 struct ScrubBar: View {
     var time: Double
     var duration: Double
@@ -380,12 +464,22 @@ struct ScrubBar: View {
                 Circle().fill(.red)
                     .frame(width: isDragging ? 22 : 14, height: isDragging ? 22 : 14)
                     .offset(x: width * progress - (isDragging ? 11 : 7))
+                if isDragging {
+                    Text(PlayerModel.timeLabel(time))
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(.black.opacity(0.75), in: Capsule())
+                        .fixedSize()
+                        .position(x: min(max(width * progress, 36), width - 36), y: -18)
+                        .transition(.opacity)
+                }
             }
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
+                        if !isDragging { Haptics.tap() }
                         isDragging = true
                         onChange(fraction(value.location.x, width) * duration)
                     }

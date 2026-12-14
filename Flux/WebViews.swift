@@ -1,171 +1,6 @@
 import SwiftUI
 import WebKit
 
-/// Les deux vues web de l'app, comme dans l'app YouTube :
-/// - le fil (accueil, abonnements, recherche, chaînes…) ;
-/// - le lecteur, ouvert par-dessus quand on lance une vidéo, et réductible en mini-lecteur
-///   pour continuer à écouter en naviguant dans le fil.
-@MainActor
-final class AppModel: ObservableObject {
-    static let home = URL(string: "https://m.youtube.com/")!
-
-    enum PlayerMode { case closed, expanded, mini }
-
-    @Published private(set) var playerMode: PlayerMode = .closed
-    @Published var topColor: Color = .white
-
-    let browser: WKWebView
-    let player: WKWebView
-    let playerModel = PlayerModel()
-
-    private let browserController: WebController
-    private let playerController: WebController
-    private var rulesReady = false
-    private var pendingVideo: URL?
-    private var landscape = false
-
-    init() {
-        browserController = WebController(role: .browser)
-        playerController = WebController(role: .player)
-        browser = Self.makeWebView(controller: browserController)
-        player = Self.makeWebView(controller: playerController)
-        browser.scrollView.backgroundColor = .white
-        // La vue du lecteur est placée à la main : pas de marges automatiques d'iOS.
-        player.scrollView.contentInsetAdjustmentBehavior = .never
-        player.backgroundColor = .white
-        player.isOpaque = true
-        playerModel.webView = player
-        browserController.app = self
-        playerController.app = self
-
-        let refresh = UIRefreshControl()
-        refresh.tintColor = .gray
-        refresh.addTarget(browserController, action: #selector(WebController.pullToRefresh(_:)), for: .valueChanged)
-        browser.scrollView.refreshControl = refresh
-
-        #if DEBUG
-        DebugConsole.start { [weak self] target in
-            target == "player" ? self?.player : self?.browser
-        }
-        #endif
-
-        // Les règles de blocage réseau doivent être prêtes avant le premier chargement.
-        ContentBlocker.install(on: [browser.configuration.userContentController,
-                                    player.configuration.userContentController]) { [weak self] in
-            guard let self else { return }
-            rulesReady = true
-            browser.load(URLRequest(url: Self.home))
-            if let url = pendingVideo { pendingVideo = nil; player.load(URLRequest(url: url)) }
-        }
-    }
-
-    private static func makeWebView(controller: WebController) -> WKWebView {
-        let config = WKWebViewConfiguration()
-        config.allowsInlineMediaPlayback = true
-        config.allowsPictureInPictureMediaPlayback = true
-        config.mediaTypesRequiringUserActionForPlayback = []
-        // Stockage persistant partagé : la connexion Google vaut pour les deux vues.
-        config.websiteDataStore = .default()
-
-        let content = config.userContentController
-        content.addUserScript(WKUserScript(
-            source: "window.__fluxRole = '\(controller.role.rawValue)';",
-            injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        content.addUserScript(WKUserScript(
-            source: Scripts.injected, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        content.add(controller, name: "flux")
-        #if DEBUG
-        DebugConsole.configure(content)
-        #endif
-
-        let webView = WKWebView(frame: .zero, configuration: config)
-        webView.navigationDelegate = controller
-        webView.uiDelegate = controller
-        webView.allowsBackForwardNavigationGestures = true
-        webView.isOpaque = false
-        webView.backgroundColor = .black
-        webView.scrollView.backgroundColor = .black
-        #if DEBUG
-        webView.isInspectable = true
-        #endif
-        controller.webView = webView
-        return webView
-    }
-
-    // MARK: Lecteur
-
-    func openVideo(_ url: URL) {
-        NSLog("[Flux] ouvre la vidéo %@", url.absoluteString)
-        browser.evaluateJavaScript("window.__flux && window.__flux.pauseAll()")
-        if rulesReady { player.load(URLRequest(url: url)) } else { pendingVideo = url }
-        setMode(.expanded)
-    }
-
-    func openInBrowser(_ url: URL) {
-        browser.load(URLRequest(url: url))
-        if playerMode == .expanded { minimize() }
-    }
-
-    func expand() { setMode(.expanded) }
-
-    func minimize() {
-        guard playerMode != .closed else { return }
-        if OrientationController.isForced { OrientationController.force(landscape: false) }
-        setMode(.mini)
-    }
-
-    func closePlayer() {
-        if OrientationController.isForced { OrientationController.force(landscape: false) }
-        player.evaluateJavaScript("window.__flux && window.__flux.pauseAll()")
-        player.load(URLRequest(url: URL(string: "about:blank")!))
-        setMode(.closed)
-    }
-
-    private func setMode(_ mode: PlayerMode) {
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { playerMode = mode }
-        applyFill()
-    }
-
-    // MARK: Orientation / plein écran
-
-    func setLandscape(_ value: Bool) {
-        guard value != landscape else { return }
-        landscape = value
-        browserController.setFill(false)
-        applyFill()
-    }
-
-    /// La vidéo remplit toute la vue du lecteur en plein écran et en mini-lecteur.
-    private func applyFill() {
-        playerController.setFill(playerMode == .mini || (playerMode == .expanded && landscape))
-    }
-
-    func handleFullscreenRequest(_ request: Any) {
-        let wantLandscape = (request as? Bool) ?? !landscape
-        if wantLandscape && playerMode != .expanded { setMode(.expanded) }
-        if wantLandscape != landscape || OrientationController.isForced {
-            OrientationController.force(landscape: wantLandscape)
-        }
-    }
-
-    private var inBackground = false
-
-    /// Lecture en arrière-plan : iOS met la vidéo en pause quand l'app passe en
-    /// arrière-plan ; on mémorise qu'elle jouait, puis on la relance.
-    func setBackground(_ value: Bool) {
-        guard value != inBackground, playerMode != .closed else { inBackground = value; return }
-        inBackground = value
-        player.evaluateJavaScript("window.__flux && window.__flux.setBackground(\(value))")
-        guard value else { return }
-        for delay in [0.5, 1.2, 2.5] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                guard let self, self.inBackground else { return }
-                self.player.evaluateJavaScript("window.__flux && window.__flux.resumeIfInterrupted()")
-            }
-        }
-    }
-}
-
 /// Affiche une vue web existante (elle est créée une seule fois par AppModel).
 struct WebViewHost: UIViewRepresentable {
     let webView: WKWebView
@@ -212,18 +47,18 @@ final class WebController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScrip
         } else if let href = body["openInBrowser"] as? String, let url = URL(string: href) {
             app.openInBrowser(url)
         } else if role == .browser, let css = body["topColor"] as? String,
-                  let color = Self.parseCSSColor(css) {
-            app.topColor = color
+                  let rgb = Self.parseCSSColor(css) {
+            app.setTopColor(red: rgb.0, green: rgb.1, blue: rgb.2)
         }
     }
 
-    /// « rgb(15, 15, 15) » ou « rgba(…) » → Color
-    static func parseCSSColor(_ css: String) -> Color? {
+    /// « rgb(15, 15, 15) » ou « rgba(…) » → (rouge, vert, bleu) entre 0 et 1
+    static func parseCSSColor(_ css: String) -> (Double, Double, Double)? {
         let numbers = css
             .components(separatedBy: CharacterSet(charactersIn: "0123456789.").inverted)
             .compactMap(Double.init)
         guard numbers.count >= 3 else { return nil }
-        return Color(red: numbers[0] / 255, green: numbers[1] / 255, blue: numbers[2] / 255)
+        return (numbers[0] / 255, numbers[1] / 255, numbers[2] / 255)
     }
 
     @objc func pullToRefresh(_ sender: UIRefreshControl) {
@@ -346,28 +181,71 @@ enum ContentBlocker {
 
 /// Fait tourner l'interface en paysage à la demande, même avec le verrouillage
 /// de rotation de l'iPhone activé.
+///
+/// En sortant du plein écran alors que l'iPhone est encore tenu à l'horizontale,
+/// l'interface reste en portrait jusqu'à ce que l'iPhone soit redressé : sinon elle
+/// rebasculerait aussitôt en paysage.
+/// En plein écran forcé, tourner l'iPhone à l'horizontale puis le redresser quitte le
+/// plein écran, comme dans l'app YouTube.
+@MainActor
 enum OrientationController {
     /// Orientations autorisées, lues par AppDelegate.
     static var allowed: UIInterfaceOrientationMask = .allButUpsideDown
     private(set) static var isForced = false
+    /// Demande à l'app de quitter le plein écran (iPhone redressé).
+    static var onExitRequested: (@MainActor () -> Void)?
+
+    private static var observer: NSObjectProtocol?
+    private static var sawLandscape = false
+    private static var releaseTask: Task<Void, Never>?
 
     static func force(landscape: Bool) {
-        guard let scene = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene }).first else { return }
+        guard let scene = windowScene else { return }
+        startObserving()
+        releaseTask?.cancel()
         isForced = landscape
-        let mask: UIInterfaceOrientationMask = landscape ? .landscape : .portrait
-        allowed = mask
-        scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
-        scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { error in
+        sawLandscape = UIDevice.current.orientation.isLandscape
+        apply(landscape ? .landscape : .portrait, in: scene)
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: landscape ? .landscape : .portrait)) { error in
             NSLog("[Flux] Rotation refusée : %@", String(describing: error))
         }
-        if !landscape {
-            // Une fois revenu en portrait, on rend la rotation automatique.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-                guard !isForced else { return }
-                allowed = .allButUpsideDown
-                scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+        // Revenu en portrait avec l'iPhone déjà droit (ou à plat) : rotation libre.
+        if !landscape && !UIDevice.current.orientation.isLandscape {
+            releaseTask = Task {
+                try? await Task.sleep(for: .milliseconds(800))
+                guard !Task.isCancelled, !isForced else { return }
+                apply(.allButUpsideDown, in: scene)
             }
+        }
+    }
+
+    private static var windowScene: UIWindowScene? {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+    }
+
+    private static func apply(_ mask: UIInterfaceOrientationMask, in scene: UIWindowScene) {
+        allowed = mask
+        scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+    }
+
+    private static func startObserving() {
+        guard observer == nil else { return }
+        UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+        observer = NotificationCenter.default.addObserver(
+            forName: UIDevice.orientationDidChangeNotification, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { deviceRotated() }
+        }
+    }
+
+    private static func deviceRotated() {
+        let orientation = UIDevice.current.orientation
+        if isForced {
+            if orientation.isLandscape { sawLandscape = true }
+            else if orientation == .portrait && sawLandscape { onExitRequested?() }
+        } else if allowed == .portrait, !orientation.isLandscape, orientation != .unknown,
+                  let scene = windowScene {
+            apply(.allButUpsideDown, in: scene)
         }
     }
 }

@@ -13,13 +13,22 @@ avec une interface proche de l'app officielle et les publicités bloquées.
 - Blocage réseau des domaines publicitaires ; scripts injectés dans la page (`Scripts.swift`).
 
 ## Où est quoi
-- `Flux/FluxApp.swift` : app, écran principal, mini-lecteur.
-- `Flux/WebViews.swift` : les deux vues web, délégués, blocage pub, rotation.
+- `Flux/FluxApp.swift` : point d'entrée (UIKit), contrôleur racine qui règle la barre d'état et la barre d'accueil.
+- `Flux/AppModel.swift` : état de l'app (mode du lecteur, orientation, gestes), les deux vues web, geste « tirer la vidéo vers le bas ».
+- `Flux/MainView.swift` : écran principal, mise en page continue du lecteur (`PlayerLayout`), mini-lecteur.
+- `Flux/WebViews.swift` : délégués des vues web, blocage pub, rotation forcée (`OrientationController`).
 - `Flux/PlayerModel.swift` : état du lecteur lu dans la page et commandes envoyées.
-- `Flux/PlayerOverlay.swift` : commandes du plein écran.
+- `Flux/PlayerOverlay.swift` : commandes du plein écran, panneau de réglages, barre de lecture.
 - `Flux/Scripts.swift` : JavaScript injecté dans YouTube.
 - `Flux/DebugConsole.swift` : outils de test (versions Debug seulement) :
   mode muet `defaults write com.perso.flux FluxTestMute -bool YES`, et console `Documents/flux-command.js`.
+
+## Principes de l'interface
+- Inspiration : les interactions de Taras (@tar_uniqueee, designer chez Shopify), notamment son « Music player expand interaction ».
+- Le lecteur déplié est une carte sous la barre d'état ; derrière, le fil recule (plus petit, assombri).
+- Une seule mise en page continue entre mini-lecteur et lecteur déplié, qui suit le doigt.
+- La vue web du lecteur ne change jamais de taille pendant ces transitions : on la rétrécit à l'affichage
+  (échelle + masque), sinon YouTube recalcule sa page à chaque image et ça saccade.
 - Dépôt : github.com/loanbtx/Flux (privé, branche `main`).
 - Dossier : `~/Dropbox/00_Claude_Code/Flux` (avant : `~/Developer/Flux`), synchronisé entre le Mac mini et le MacBook.
 
@@ -36,3 +45,6 @@ avec une interface proche de l'app officielle et les publicités bloquées.
 ## Journal
 <!-- À mettre à jour en fin de séance : date, ce qui a été fait, ce qui reste. -->
 - 2026-12-14 : rangé dans Dropbox/00_Claude_Code, mis sous git et sur GitHub (dépôt privé).
+- 2026-12-14 (soir) : réécriture de l'interface (carte du lecteur, fil qui recule, mini-lecteur flottant,
+  geste continu), corrections du plein écran (vidéo décalée au retour, rebascule en paysage),
+  commandes plein écran revues. **Pas encore compilé** (Xcode en téléchargement) : à compiler et tester.

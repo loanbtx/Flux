@@ -316,9 +316,22 @@ enum Scripts {
         return 'ok';
       }
 
-      // --- Gestes en portrait sur le lecteur : balayer vers le bas = retour au fil,
-      //     balayer vers le haut = plein écran ---
+      // --- Geste en portrait sur le lecteur : balayer vers le haut = plein écran.
+      //     (Tirer vers le bas est géré par l'app : le lecteur suit le doigt.) ---
       let swipe = null;
+      let savedScroll = 0;
+
+      // YouTube fixe la taille de la vidéo en pixels à chaque redimensionnement de la
+      // fenêtre. Après une rotation ou une sortie du plein écran, ces valeurs sont
+      // périmées et la vidéo se retrouve décalée : on relance son calcul plusieurs fois,
+      // le temps que la rotation se termine.
+      let relayoutTimers = [];
+      function relayout() {
+        relayoutTimers.forEach(clearTimeout);
+        relayoutTimers = [0, 100, 300, 600].map(d => setTimeout(() => {
+          window.dispatchEvent(new Event('resize'));
+        }, d));
+      }
       function playerArea() { return document.getElementById('player-container-id'); }
       window.addEventListener('touchstart', (e) => {
         swipe = null;
@@ -342,11 +355,7 @@ enum Scripts {
         if (Math.abs(dy) < 60 || Date.now() - s.t > 800) return;
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (dy > 0) {
-          post({minimize: true});          // réduit en mini-lecteur
-        } else {
-          requestFullscreen(true);
-        }
+        if (dy < 0) requestFullscreen(true);
       }, {capture: true, passive: false});
 
       // --- Aiguillage entre le fil et le lecteur ---
@@ -425,7 +434,16 @@ enum Scripts {
         pauseAll() { allowPauseUntil = Date.now() + 1500; document.querySelectorAll('video').forEach(v => v.pause()); },
         playerState,
         playerCmd,
-        setLandscape(value, forced) { landscape = !!value; forcedLandscape = !!forced; applyLandscape(); },
+        setLandscape(value, forced) {
+          const was = landscape;
+          landscape = !!value; forcedLandscape = !!forced;
+          // On garde la position dans la page (commentaires…) le temps du plein écran.
+          if (landscape && !was) savedScroll = window.scrollY;
+          applyLandscape();
+          if (!landscape && was) window.scrollTo(0, savedScroll);
+          if (landscape !== was) relayout();
+        },
+        relayout,
         stats() { return {adCount, inAd: !!adStartedAt}; }
       };
 

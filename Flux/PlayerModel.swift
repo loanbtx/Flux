@@ -71,7 +71,25 @@ final class PlayerModel: ObservableObject {
     func seek(to t: Double) { send("seekTo", t); time = t }
     func seek(by dt: Double) { send("seekBy", dt); time = max(0, min(time + dt, duration)) }
     func setQuality(_ q: String) { send("quality", q); quality = q }
-    func setCaptions(_ code: String?) { send("captions", code); track = code }
+    func setCaptions(_ code: String?) {
+        send("captions", code)
+        track = code
+        if let code { lastTrack = code }
+    }
+
+    /// Dernière langue de sous-titres choisie, reprise par le bouton CC.
+    private var lastTrack: String?
+
+    /// Bouton CC : active les sous-titres (dernière langue choisie, sinon celle de
+    /// l'iPhone, sinon la première), ou les coupe.
+    func toggleCaptions() {
+        if track != nil { setCaptions(nil); return }
+        let language = Locale.current.language.languageCode?.identifier ?? "fr"
+        let pick = tracks.first { $0.code == lastTrack }
+            ?? tracks.first { $0.code.hasPrefix(language) }
+            ?? tracks.first
+        if let pick { setCaptions(pick.code) }
+    }
     func setRate(_ r: Double) { send("rate", r); rate = r }
     func next() { send("next") }
 
