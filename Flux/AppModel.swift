@@ -28,6 +28,8 @@ final class AppModel: ObservableObject {
 
     let browser: WKWebView
     let player: WKWebView
+    /// Conteneur de la vue web du lecteur : c'est lui qui porte le geste « tirer vers le bas ».
+    let playerContainer = UIView()
     let playerModel = PlayerModel()
 
     private let browserController: WebController
@@ -51,6 +53,9 @@ final class AppModel: ObservableObject {
         player.backgroundColor = .black
         player.isOpaque = true
         playerModel.webView = player
+        player.frame = playerContainer.bounds
+        player.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        playerContainer.addSubview(player)
         browserController.app = self
         playerController.app = self
 
@@ -59,7 +64,7 @@ final class AppModel: ObservableObject {
         refresh.addTarget(browserController, action: #selector(WebController.pullToRefresh(_:)), for: .valueChanged)
         browser.scrollView.refreshControl = refresh
 
-        playerPan = PlayerPan(webView: player, app: self)
+        playerPan = PlayerPan(webView: player, host: playerContainer, app: self)
         OrientationController.onExitRequested = { [weak self] in self?.exitFullscreen() }
 
         #if DEBUG
@@ -267,23 +272,28 @@ final class AppModel: ObservableObject {
     }
 }
 
-/// Geste « tirer la vidéo vers le bas » sur le lecteur déplié, posé directement sur la
-/// vue web : le lecteur suit le doigt et rétrécit vers le mini-lecteur.
-/// Il ne démarre que sur la vidéo et vers le bas ; le reste de la page défile normalement.
+/// Geste « tirer la vidéo vers le bas » sur le lecteur déplié : le lecteur suit le doigt
+/// et rétrécit vers le mini-lecteur. Il ne démarre que sur la vidéo et vers le bas ;
+/// le reste de la page défile normalement.
+///
+/// Il est posé sur un conteneur autour de la vue web, pas sur la vue web elle-même :
+/// WebKit retient les gestes posés sur la vue web (ou dedans) le temps que la page traite
+/// le toucher, et finit par les annuler. Pas non plus sur la vue racine : il y bloquerait
+/// les touchers des boutons SwiftUI.
 @MainActor
 final class PlayerPan: NSObject, UIGestureRecognizerDelegate {
     private weak var webView: WKWebView?
     private weak var app: AppModel?
     private let pan: UIPanGestureRecognizer
 
-    init(webView: WKWebView, app: AppModel) {
+    init(webView: WKWebView, host: UIView, app: AppModel) {
         self.webView = webView
         self.app = app
         pan = UIPanGestureRecognizer()
         super.init()
         pan.addTarget(self, action: #selector(handle(_:)))
         pan.delegate = self
-        webView.addGestureRecognizer(pan)
+        host.addGestureRecognizer(pan)
     }
 
     @objc private func handle(_ g: UIPanGestureRecognizer) {
@@ -307,7 +317,15 @@ final class PlayerPan: NSObject, UIGestureRecognizerDelegate {
         let v = pan.velocity(in: nil)
         let location = pan.location(in: webView)
         let videoBottom = webView.bounds.width * 9 / 16 + 24
-        return v.y > 0 && v.y > abs(v.x) * 1.2 && location.y < videoBottom
+        let onVideo = location.x >= 0 && location.x <= webView.bounds.width
+            && location.y >= 0 && location.y < videoBottom
+        return onVideo && v.y > 0 && v.y > abs(v.x) * 1.2
+    }
+
+    // Les gestes internes de la vue web (touchers transmis à la page) ne bloquent pas celui-ci.
+    func gestureRecognizer(_ g: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        other !== webView?.scrollView.panGestureRecognizer
     }
 
     // Le défilement de la page attend que ce geste ait renoncé.

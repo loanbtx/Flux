@@ -1,11 +1,13 @@
 import SwiftUI
 import WebKit
 
-/// Affiche une vue web existante (elle est créée une seule fois par AppModel).
+/// Affiche une vue existante (vue web ou conteneur, créés une seule fois par AppModel).
 struct WebViewHost: UIViewRepresentable {
-    let webView: WKWebView
-    func makeUIView(context: Context) -> WKWebView { webView }
-    func updateUIView(_ webView: WKWebView, context: Context) {}
+    let view: UIView
+    init(webView: WKWebView) { view = webView }
+    init(view: UIView) { self.view = view }
+    func makeUIView(context: Context) -> UIView { view }
+    func updateUIView(_ view: UIView, context: Context) {}
 }
 
 // MARK: - Délégué de chaque vue web

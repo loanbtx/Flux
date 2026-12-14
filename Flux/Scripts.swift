@@ -344,7 +344,10 @@ enum Scripts {
         if (!swipe) return;
         const dx = e.touches[0].clientX - swipe.x, dy = e.touches[0].clientY - swipe.y;
         if (!swipe.vertical && Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx) * 1.5) swipe.vertical = true;
-        if (swipe.vertical) e.preventDefault();   // la page ne défile pas pendant le geste
+        // Vers le haut : la page ne défile pas pendant le geste. Vers le bas, on laisse
+        // faire : c'est le geste natif de l'app (le lecteur suit le doigt) qui le prend,
+        // et WebKit l'annulerait si la page bloquait le toucher.
+        if (swipe.vertical && dy < 0) e.preventDefault();
       }, {capture: true, passive: false});
       window.addEventListener('touchend', (e) => {
         if (!swipe) return;

@@ -102,7 +102,7 @@ struct ContentView: View {
                 .allowsHitTesting(app.playerMode == .mini)
             }
 
-            WebViewHost(webView: app.player)
+            WebViewHost(view: app.playerContainer)
                 .frame(width: layout.webSize.width, height: layout.webSize.height)
                 .mask(alignment: .top) {
                     RoundedRectangle(cornerRadius: layout.maskCorner, style: .continuous)

@@ -49,4 +49,6 @@ avec une interface proche de l'app officielle et les publicités bloquées.
 - 2026-12-14 (soir) : réécriture de l'interface (carte du lecteur, fil qui recule, mini-lecteur flottant,
   geste continu), corrections du plein écran (vidéo décalée au retour, rebascule en paysage),
   commandes plein écran revues. Compilé avec Xcode 26.6 et vérifié sur simulateur (ouverture, mini-lecteur,
-  entrée/sortie du plein écran). Reste à tester les gestes au doigt et sur l'iPhone.
+  entrée/sortie du plein écran, gestes tirer/pousser, panneau de réglages, vitesse). Reste à tester sur l'iPhone.
+  Piège : le geste « tirer la vidéo vers le bas » est posé sur un conteneur autour de la vue web du lecteur.
+  Posé sur la vue web, WebKit l'annule ; posé sur la vue racine, il bloque les boutons SwiftUI.
