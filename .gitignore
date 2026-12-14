@@ -1,0 +1,8 @@
+# Xcode (données personnelles et compilation)
+xcuserdata/
+DerivedData/
+build/
+*.ipa
+
+# macOS
+.DS_Store
