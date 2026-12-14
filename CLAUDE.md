@@ -34,7 +34,8 @@ avec une interface proche de l'app officielle et les publicités bloquées.
 
 ## Compiler et installer
 - Projet Xcode `Flux.xcodeproj`, iOS 17 minimum, identifiant `com.perso.flux`, équipe de signature `Y8KCT8R6V7`.
-- Il faut **Xcode complet** sur le Mac (pas seulement les Command Line Tools).
+- Il faut **Xcode complet** sur le Mac (pas seulement les Command Line Tools), dans /Applications et sélectionné
+  avec `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`.
 - Simulateur iPhone pour tester ; installation sur l'iPhone par câble depuis Xcode.
 - Les compilations vont dans DerivedData (hors Dropbox) ; `xcuserdata/` est ignoré par git.
 
@@ -47,4 +48,5 @@ avec une interface proche de l'app officielle et les publicités bloquées.
 - 2026-12-14 : rangé dans Dropbox/00_Claude_Code, mis sous git et sur GitHub (dépôt privé).
 - 2026-12-14 (soir) : réécriture de l'interface (carte du lecteur, fil qui recule, mini-lecteur flottant,
   geste continu), corrections du plein écran (vidéo décalée au retour, rebascule en paysage),
-  commandes plein écran revues. **Pas encore compilé** (Xcode en téléchargement) : à compiler et tester.
+  commandes plein écran revues. Compilé avec Xcode 26.6 et vérifié sur simulateur (ouverture, mini-lecteur,
+  entrée/sortie du plein écran). Reste à tester les gestes au doigt et sur l'iPhone.
