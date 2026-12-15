@@ -32,7 +32,9 @@ avec une interface proche de l'app officielle et les publicités bloquées.
   `env(safe-area-inset-top)` (voir `Scripts.swift`).
 - Une seule mise en page continue entre mini-lecteur et lecteur déplié, qui suit le doigt.
 - La vue web du lecteur ne change jamais de taille pendant ces transitions : on la rétrécit à l'affichage
-  (échelle + masque), sinon YouTube recalcule sa page à chaque image et ça saccade.
+  (échelle), sinon YouTube recalcule sa page à chaque image et ça saccade. La découpe (hauteur + coins) est
+  faite par un calque UIKit (`ClippedHost` dans `MainView.swift`), pas par `.mask` de SwiftUI qui redessinait
+  toute la vue web à chaque image. Pas d'ombre ni de `clipShape` sur les grandes vues pendant le geste.
 - Dépôt : github.com/loanbtx/Flux (privé, branche `main`).
 - Dossier : `~/Dropbox/00_Claude_Code/Flux` (avant : `~/Developer/Flux`), synchronisé entre le Mac mini et le MacBook.
 
@@ -59,3 +61,8 @@ avec une interface proche de l'app officielle et les publicités bloquées.
 - 2026-12-15 : premier essai sur iPhone. Plantage au démarrage corrigé (scène déclarée dans `Flux-Info.plist`).
   Bande blanche en haut du fil supprimée, lecteur déplié simplifié, script du fil allégé (fluidité),
   pubs sautées sans accélération ×16 (son décalé au démarrage). Le son est à revérifier sur l'iPhone.
+- 2026-12-15 (matin) : réduction du lecteur allégée (découpe par calque, plus de masque SwiftUI, ombre seulement
+  au repos, voile noir plein écran sur le fil). Vérifié sur simulateur, installé sur l'iPhone.
+  À faire : juger sur l'iPhone la fluidité de la réduction et le son au démarrage d'une vidéo (après une pub
+  et sans pub). Pour installer depuis l'autre Mac : se connecter au compte Apple dans Xcode (Réglages → Comptes),
+  sinon la signature échoue (« No Accounts »).

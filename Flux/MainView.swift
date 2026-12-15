@@ -27,6 +27,12 @@ struct ContentView: View {
                 ZStack(alignment: .topLeading) {
                     Color.black
                     feed(layout, insets: insets)
+                    // Au repos (lecteur déplié), le fil disparaît sous un voile noir plein écran :
+                    // une seule surface à l'écran. Il ne réapparaît, en retrait, que pendant le geste.
+                    // (Le voile n'est pas réduit avec le fil, sinon ses bords restent visibles.)
+                    Color.black
+                        .opacity(app.playerMode == .closed || layout.fullscreen ? 0 : pow(layout.feedRecede, 4))
+                        .allowsHitTesting(false)
                     if app.playerMode != .closed {
                         playerLayer(layout, insets: insets)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -76,18 +82,14 @@ struct ContentView: View {
                     .frame(height: insets.top)
                     .allowsHitTesting(false)
             }
-            // Au repos (lecteur déplié), le fil est entièrement noir : une seule surface
-            // à l'écran. Il ne réapparaît, en retrait, que pendant le geste.
             Color.black
-                .opacity(0.4 * recede + 0.6 * pow(recede, 4))
+                .opacity(0.4 * recede)
                 .allowsHitTesting(false)
         }
         .frame(width: layout.size.width, height: layout.size.height)
-        .clipShape(RoundedRectangle(cornerRadius: 16 * recede, style: .continuous))
         .scaleEffect(1 - 0.08 * recede, anchor: .top)
         .offset(y: max(0, insets.top - 10) * recede)
-        // Entièrement couvert au repos : on le masque, sinon son bord reste visible.
-        .opacity(layout.fullscreen || recede > 0.995 ? 0 : 1)
+        .opacity(layout.fullscreen ? 0 : 1)
         .allowsHitTesting(app.playerMode != .expanded)
     }
 
@@ -112,12 +114,11 @@ struct ContentView: View {
                 .allowsHitTesting(app.playerMode == .mini)
             }
 
-            WebViewHost(view: app.playerContainer)
-                .frame(width: layout.webSize.width, height: layout.webSize.height)
-                .mask(alignment: .top) {
-                    RoundedRectangle(cornerRadius: layout.maskCorner, style: .continuous)
-                        .frame(height: layout.maskHeight)
-                }
+            // Découpe faite par Core Animation (hauteur + coins d'un calque) : un masque
+            // SwiftUI forçait à redessiner toute la vue web à chaque image du geste.
+            ClippedHost(content: app.playerContainer, contentSize: layout.webSize,
+                        corner: layout.maskCorner)
+                .frame(width: layout.webSize.width, height: layout.maskHeight)
                 .scaleEffect(layout.webScale, anchor: .topLeading)
                 .offset(x: layout.webOrigin.x, y: layout.webOrigin.y)
                 .allowsHitTesting(app.playerMode == .expanded)
@@ -144,7 +145,8 @@ struct ContentView: View {
             shape.fill(layout.fullscreen ? Color.black : Color.white)
                 .opacity(layout.p)
         }
-        .shadow(color: .black.opacity(0.16 * (1 - layout.p)), radius: 14, y: 6)
+        // Ombre seulement sur le mini-lecteur posé : pendant le mouvement elle coûte cher.
+        .shadow(color: .black.opacity(layout.p < 0.02 ? 0.16 : 0), radius: layout.p < 0.02 ? 14 : 0, y: 6)
         .frame(width: layout.card.width, height: layout.card.height)
         .offset(x: layout.card.minX, y: layout.card.minY)
     }
@@ -248,6 +250,34 @@ struct PlayerLayout {
                       width: lerp(bar.width, expanded.width, p),
                       height: lerp(bar.height, expanded.height, p))
         cardCorner = lerp(Self.barCorner, restCorner, p)
+    }
+}
+
+/// Affiche une vue UIKit de taille fixe (`contentSize`), coupée par la taille de cet
+/// hôte et arrondie : tout est fait par les calques, sans redessin de la vue web.
+/// `Animatable` : SwiftUI recalcule l'arrondi à chaque image des animations.
+struct ClippedHost: UIViewRepresentable, Animatable {
+    let content: UIView
+    let contentSize: CGSize
+    var corner: CGFloat
+    var animatableData: CGFloat {
+        get { corner }
+        set { corner = newValue }
+    }
+
+    func makeUIView(context: Context) -> UIView {
+        let clip = UIView()
+        clip.clipsToBounds = true
+        clip.layer.cornerCurve = .continuous
+        content.autoresizingMask = []
+        clip.addSubview(content)
+        return clip
+    }
+
+    func updateUIView(_ clip: UIView, context: Context) {
+        let frame = CGRect(origin: .zero, size: contentSize)
+        if content.frame != frame { content.frame = frame }
+        if clip.layer.cornerRadius != corner { clip.layer.cornerRadius = corner }
     }
 }
 
