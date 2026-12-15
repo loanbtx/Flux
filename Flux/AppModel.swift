@@ -43,6 +43,8 @@ final class AppModel: ObservableObject {
 
     private let playerController: WebController
     private var playerPan: PlayerPan?
+    /// Un panneau de YouTube (commentaires, Mix…) couvre la page du lecteur.
+    var playerPanelOpen = false
     private var rulesReady = false
     private var pendingVideo: URL?
     private var veilTask: Task<Void, Never>?
@@ -81,6 +83,9 @@ final class AppModel: ObservableObject {
         Task { await session.refresh() }
 
         playerPan = PlayerPan(webView: player, host: playerContainer, app: self)
+        // Pas de rebond en haut de la page : il ouvrait un trou noir entre la vidéo et la carte.
+        // Tirer vers le bas depuis le haut de la page réduit le lecteur (voir PlayerPan).
+        player.scrollView.bounces = false
         OrientationController.onExitRequested = { [weak self] in self?.exitFullscreen() }
 
         #if DEBUG
@@ -406,9 +411,14 @@ final class PlayerPan: NSObject, UIGestureRecognizerDelegate {
         let v = pan.velocity(in: nil)
         let location = pan.location(in: webView)
         let videoBottom = webView.bounds.width * 9 / 16 + 24
-        let onVideo = location.x >= 0 && location.x <= webView.bounds.width
-            && location.y >= 0 && location.y < videoBottom
-        return onVideo && v.y > 0 && v.y > abs(v.x) * 1.2
+        let inside = location.x >= 0 && location.x <= webView.bounds.width && location.y >= 0
+        let onVideo = inside && location.y < videoBottom
+        // Sous la vidéo (titre, carte…) : seulement si la page est tout en haut, sinon on la
+        // laisse défiler, et pas quand un panneau de YouTube est ouvert (il se ferme lui-même).
+        let scroll = webView.scrollView
+        let atTop = scroll.contentOffset.y <= -scroll.adjustedContentInset.top + 1
+        let onPage = inside && atTop && !app.playerPanelOpen
+        return (onVideo || onPage) && v.y > 0 && v.y > abs(v.x) * 1.2
     }
 
     // Les gestes internes de la vue web (touchers transmis à la page) ne bloquent pas celui-ci.

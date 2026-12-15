@@ -48,6 +48,8 @@ final class WebController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScrip
             app.openVideo(url)
         } else if let href = body["openInBrowser"] as? String, let url = URL(string: href) {
             app.route(url)
+        } else if let open = body["panel"] as? Bool {
+            if role == .player { app.playerPanelOpen = open }
         } else if let type = body["media"] as? String {
             if role == .player { app.mediaEvent(type, ad: body["ad"] as? Bool ?? false) }
         }

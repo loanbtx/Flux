@@ -294,12 +294,25 @@ enum Scripts {
       // Le fil n'a pas de vidéo à surveiller : il tourne moins souvent, pour ne pas
       // gêner le défilement. Le lecteur garde un rythme rapide pour les pubs.
       let tickCount = 0;
+      // Panneau de YouTube ouvert (commentaires, Mix, description) : l'app le sait, pour que
+      // « tirer vers le bas » ferme le panneau au lieu de réduire le lecteur.
+      let lastPanel = null;
+      function reportPanel() {
+        const open = [...document.querySelectorAll('ytm-engagement-panel')].some(e => {
+          const cs = getComputedStyle(e);
+          if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+          const b = e.getBoundingClientRect();
+          return b.height > 0 && b.top < innerHeight - 1;
+        });
+        if (open !== lastPanel) { lastPanel = open; post({panel: open}); }
+      }
+
       function tick() {
         tickCount++;
         if (window.__fluxTestMute) document.querySelectorAll('video').forEach(v => { v.muted = true; });
         ensureStyle();
         applyLandscape();
-        if (ROLE === 'player') skipAds();
+        if (ROLE === 'player') { skipAds(); reportPanel(); }
         if (ROLE === 'browser' || tickCount % 5 === 0) hideOpenAppButtons();
         if (ROLE === 'browser') reportTopColor();
         if (typeof checkRedirect === 'function') checkRedirect();

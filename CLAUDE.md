@@ -52,6 +52,10 @@ de YouTube), lecteur = page mobile de YouTube dans une vue web (WKWebView), publ
   La barre de filtres « Tout / Vidéos similaires » (`ytm-related-chip-cloud-renderer`) se colle juste sous la
   vidéo (YouTube comptait son en-tête masqué : 96px de trop).
 - Une seule mise en page continue entre mini-lecteur et lecteur déplié, qui suit le doigt.
+- « Tirer vers le bas » réduit le lecteur depuis la vidéo, et aussi depuis le reste de la page quand elle est tout
+  en haut et qu'aucun panneau de YouTube n'est ouvert (la page signale `panel` ; `PlayerPan` dans `AppModel.swift`).
+  Pas de rebond de la vue web du lecteur (il ouvrait un trou noir sous la vidéo).
+- Icône : bouton lecture de YouTube retourné vers la gauche, dessinée par script (`Flux/Assets.xcassets`).
 - La vue web du lecteur ne change jamais de taille pendant ces transitions : on la rétrécit à l'affichage
   (échelle), sinon YouTube recalcule sa page à chaque image et ça saccade. La découpe (hauteur + coins) est
   faite par un calque UIKit (`ClippedHost` dans `MainView.swift`), pas par `.mask` de SwiftUI qui redessinait
@@ -97,3 +101,6 @@ de YouTube), lecteur = page mobile de YouTube dans une vue web (WKWebView), publ
   la vidéo (plus de bout de titre qui dépasse). Vérifié sur simulateur, installé sur l'iPhone.
 - 2026-12-15 (après-midi) : barre de filtres des vidéos suivantes recollée sous la vidéo (un bout de contenu
   restait visible entre les deux au défilement). Visible seulement connecté : à vérifier sur l'iPhone.
+- 2026-12-15 (après-midi) : tirer vers le bas depuis le titre réduit aussi le lecteur (page en haut, pas de panneau
+  ouvert), rebond supprimé, nouvelle icône. Vérifié sur simulateur (titre → mini ; page défilée → défile ;
+  commentaires ouverts → restent / se ferment par leur poignée). Installé sur l'iPhone.
