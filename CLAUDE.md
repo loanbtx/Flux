@@ -49,6 +49,7 @@ de YouTube), lecteur = page mobile de YouTube dans une vue web (WKWebView), publ
 - Page du lecteur : la carte arrondie sous la vidéo chevauche le bas de la vidéo (bande blanche arrondie posée
   sur `#player-container-id`, coins noirs de YouTube retirés), et les panneaux de YouTube (Mix, commentaires)
   démarrent au même endroit : une seule carte, la vidéo se voit dans les coins (`Scripts.swift`).
+  La bande s'efface dès que la page défile (classe `flux-scrolled`).
   La barre de filtres « Tout / Pour vous » (`ytm-related-chip-cloud-renderer`) n'est plus collante : elle défile
   avec la page (collée, elle laissait un grand blanc sous la vidéo).
 - Une seule mise en page continue entre mini-lecteur et lecteur déplié, qui suit le doigt.
@@ -105,3 +106,4 @@ de YouTube), lecteur = page mobile de YouTube dans une vue web (WKWebView), publ
   ouvert), rebond supprimé, nouvelle icône. Vérifié sur simulateur (titre → mini ; page défilée → défile ;
   commentaires ouverts → restent / se ferment par leur poignée). Installé sur l'iPhone.
 - 2026-12-15 (après-midi) : barre de filtres des vidéos suivantes rendue non collante. Installé sur l'iPhone.
+- 2026-12-15 (après-midi) : la bande blanche arrondie sous la vidéo s'efface au défilement. Installé sur l'iPhone.

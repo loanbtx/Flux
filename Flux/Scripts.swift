@@ -64,7 +64,10 @@ enum Scripts {
           border-radius: 14px 14px 0 0;
           z-index: 50;
           pointer-events: none;
+          transition: opacity 0.15s;
         }
+        /* Dès que la page défile, la bande disparaît : elle ne sert qu'à arrondir la carte du haut. */
+        html.flux-player.flux-scrolled #player-container-id::after { opacity: 0; }
         /* Panneaux de YouTube (playlist / Mix, commentaires, description) : collés sous la vidéo
            avec le même arrondi, au lieu de laisser dépasser un morceau de la carte du titre. */
         html.flux-player:not(.flux-landscape) ytm-engagement-panel {
@@ -304,6 +307,12 @@ enum Scripts {
           return b.height > 0 && b.top < innerHeight - 1;
         });
         if (open !== lastPanel) { lastPanel = open; post({panel: open}); }
+      }
+
+      // Page du lecteur défilée : la bande arrondie sous la vidéo s'efface (voir le CSS).
+      if (ROLE === 'player') {
+        const markScrolled = () => document.documentElement.classList.toggle('flux-scrolled', scrollY > 4);
+        addEventListener('scroll', markScrolled, {passive: true});
       }
 
       function tick() {
