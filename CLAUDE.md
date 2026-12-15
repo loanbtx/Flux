@@ -49,6 +49,8 @@ de YouTube), lecteur = page mobile de YouTube dans une vue web (WKWebView), publ
 - Page du lecteur : la carte arrondie sous la vidéo chevauche le bas de la vidéo (bande blanche arrondie posée
   sur `#player-container-id`, coins noirs de YouTube retirés), et les panneaux de YouTube (Mix, commentaires)
   démarrent au même endroit : une seule carte, la vidéo se voit dans les coins (`Scripts.swift`).
+  La barre de filtres « Tout / Vidéos similaires » (`ytm-related-chip-cloud-renderer`) se colle juste sous la
+  vidéo (YouTube comptait son en-tête masqué : 96px de trop).
 - Une seule mise en page continue entre mini-lecteur et lecteur déplié, qui suit le doigt.
 - La vue web du lecteur ne change jamais de taille pendant ces transitions : on la rétrécit à l'affichage
   (échelle), sinon YouTube recalcule sa page à chaque image et ça saccade. La découpe (hauteur + coins) est
@@ -93,3 +95,5 @@ de YouTube), lecteur = page mobile de YouTube dans une vue web (WKWebView), publ
   À faire sur l'iPhone : se connecter (onglet Vous), vérifier accueil / abonnements / historique connectés.
 - 2026-12-15 (midi) : vidéo qui passe sous la carte arrondie du lecteur, panneaux Mix / commentaires collés sous
   la vidéo (plus de bout de titre qui dépasse). Vérifié sur simulateur, installé sur l'iPhone.
+- 2026-12-15 (après-midi) : barre de filtres des vidéos suivantes recollée sous la vidéo (un bout de contenu
+  restait visible entre les deux au défilement). Visible seulement connecté : à vérifier sur l'iPhone.

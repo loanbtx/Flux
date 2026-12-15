@@ -71,6 +71,13 @@ enum Scripts {
           top: calc(56.25vw - 14px) !important;
           height: calc(100dvh - 56.25vw + 14px) !important;
         }
+        /* Barre de filtres des vidéos suivantes (« Tout », « Vidéos similaires »…) : YouTube la colle
+           à 96px + hauteur de la vidéo, en comptant son en-tête, que l'app masque. Sans correction elle
+           s'arrête plus bas et un morceau du contenu reste visible entre la vidéo et elle. */
+        html.flux-player:not(.flux-landscape) ytm-related-chip-cloud-renderer {
+          top: 56.25vw !important;
+          background: #fff;
+        }
         html.flux-player:not(.flux-landscape) ytm-engagement-panel .engagement-panel-container {
           border-radius: 14px 14px 0 0 !important;
         }
