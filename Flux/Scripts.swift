@@ -66,8 +66,20 @@ enum Scripts {
           pointer-events: none;
           transition: opacity 0.15s;
         }
-        /* Dès que la page défile, la bande disparaît : elle ne sert qu'à arrondir la carte du haut. */
-        html.flux-player.flux-scrolled #player-container-id::after { opacity: 0; }
+        /* Quand la page défile, la bande arrondie reste et une ombre légère tombe dessous :
+           le contenu passe sous le bord arrondi au lieu d'être coupé net. */
+        html.flux-player:not(.flux-landscape) #player-container-id::before {
+          content: '';
+          position: absolute;
+          left: 0; right: 0; top: 100%;
+          height: 18px;
+          background: linear-gradient(to bottom, rgba(0, 0, 0, 0.16), rgba(0, 0, 0, 0));
+          z-index: 49;
+          pointer-events: none;
+          opacity: 0;
+          transition: opacity 0.2s;
+        }
+        html.flux-player.flux-scrolled:not(.flux-landscape) #player-container-id::before { opacity: 1; }
         /* Panneaux de YouTube (playlist / Mix, commentaires, description) : collés sous la vidéo
            avec le même arrondi, au lieu de laisser dépasser un morceau de la carte du titre. */
         html.flux-player:not(.flux-landscape) ytm-engagement-panel {
