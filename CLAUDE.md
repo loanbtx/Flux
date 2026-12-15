@@ -49,8 +49,8 @@ de YouTube), lecteur = page mobile de YouTube dans une vue web (WKWebView), publ
 - Page du lecteur : la carte arrondie sous la vidéo chevauche le bas de la vidéo (bande blanche arrondie posée
   sur `#player-container-id`, coins noirs de YouTube retirés), et les panneaux de YouTube (Mix, commentaires)
   démarrent au même endroit : une seule carte, la vidéo se voit dans les coins (`Scripts.swift`).
-  La barre de filtres « Tout / Vidéos similaires » (`ytm-related-chip-cloud-renderer`) se colle juste sous la
-  vidéo (YouTube comptait son en-tête masqué : 96px de trop).
+  La barre de filtres « Tout / Pour vous » (`ytm-related-chip-cloud-renderer`) n'est plus collante : elle défile
+  avec la page (collée, elle laissait un grand blanc sous la vidéo).
 - Une seule mise en page continue entre mini-lecteur et lecteur déplié, qui suit le doigt.
 - « Tirer vers le bas » réduit le lecteur depuis la vidéo, et aussi depuis le reste de la page quand elle est tout
   en haut et qu'aucun panneau de YouTube n'est ouvert (la page signale `panel` ; `PlayerPan` dans `AppModel.swift`).
@@ -104,3 +104,4 @@ de YouTube), lecteur = page mobile de YouTube dans une vue web (WKWebView), publ
 - 2026-12-15 (après-midi) : tirer vers le bas depuis le titre réduit aussi le lecteur (page en haut, pas de panneau
   ouvert), rebond supprimé, nouvelle icône. Vérifié sur simulateur (titre → mini ; page défilée → défile ;
   commentaires ouverts → restent / se ferment par leur poignée). Installé sur l'iPhone.
+- 2026-12-15 (après-midi) : barre de filtres des vidéos suivantes rendue non collante. Installé sur l'iPhone.
