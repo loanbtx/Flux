@@ -115,6 +115,7 @@ final class WebController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScrip
         applyFill()
         // La page connaît la version exacte du site : le client natif s'aligne dessus.
         guard role == .player else { return }
+        app?.reapplyCompact()
         webView.evaluateJavaScript(
             "window.ytcfg ? JSON.stringify([ytcfg.get('INNERTUBE_CLIENT_VERSION'), ytcfg.get('VISITOR_DATA')]) : null"
         ) { result, _ in

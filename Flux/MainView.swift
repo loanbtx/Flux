@@ -19,6 +19,7 @@ struct ContentView: View {
     var body: some View {
         // Zone extérieure : lit les marges (barre d'état, barre d'accueil) ;
         // zone intérieure : tout l'écran.
+        let _ = perfHit("ContentView")
         GeometryReader { outer in
             let insets = outer.safeAreaInsets
             GeometryReader { geo in
@@ -115,7 +116,8 @@ struct ContentView: View {
             // Découpe faite par Core Animation (hauteur + coins d'un calque) : un masque
             // SwiftUI forçait à redessiner toute la vue web à chaque image du geste.
             ClippedHost(content: app.playerContainer, contentSize: layout.webSize,
-                        corner: layout.maskCorner)
+                        corner: layout.maskCorner,
+                        cover: layout.pageCover, coverTop: layout.videoHeight)
                 .frame(width: layout.webSize.width, height: layout.maskHeight)
                 .scaleEffect(layout.webScale, anchor: .topLeading)
                 .offset(x: layout.webOrigin.x, y: layout.webOrigin.y)
@@ -137,11 +139,16 @@ struct ContentView: View {
     /// barre flottante translucide pour le mini-lecteur.
     private func cardBackground(_ layout: PlayerLayout) -> some View {
         let shape = RoundedRectangle(cornerRadius: layout.cardCorner, style: .continuous)
+        // La carte reste blanche et opaque pendant presque tout le geste (sinon le fil se voit
+        // à travers, mêlé à la page) ; elle ne devient la barre translucide qu'à la fin.
+        let solid = layout.cardSolid
         return ZStack {
-            shape.fill(.regularMaterial)
-                .opacity(1 - layout.p)
+            if solid < 1 {
+                shape.fill(.regularMaterial)
+                    .opacity(1 - solid)
+            }
             shape.fill(layout.fullscreen ? Color.black : Color.white)
-                .opacity(layout.p)
+                .opacity(solid)
         }
         // Ombre seulement sur le mini-lecteur posé : pendant le mouvement elle coûte cher.
         .shadow(color: .black.opacity(layout.p < 0.02 ? 0.16 : 0), radius: layout.p < 0.02 ? 14 : 0, y: 6)
@@ -194,6 +201,13 @@ struct PlayerLayout {
 
     /// Le contenu du mini-lecteur (titre, boutons) disparaît vite quand on le déplie.
     var miniOpacity: Double { Double(max(0, 1 - p * 2.5)) }
+    /// Carte blanche opaque (1) ou barre translucide du mini-lecteur (0) : bascule sur la fin.
+    var cardSolid: CGFloat { fullscreen ? 1 : min(1, p * 2.5) }
+    /// Hauteur de la vidéo dans la page du lecteur (en points de la page).
+    var videoHeight: CGFloat { webSize.width * 9 / 16 }
+    /// Voile blanc sur la page sous la vidéo : dès qu'on tire le lecteur, titre et commentaires
+    /// s'effacent (sinon on les voit rétrécis dans une colonne, à côté du fil).
+    var pageCover: CGFloat { fullscreen ? 0 : min(1, (1 - p) * 6) }
     var feedRecede: CGFloat { fullscreen ? 0 : p }
 
     init(size: CGSize, insets: EdgeInsets, landscape: Bool, mode: AppModel.PlayerMode, drag: CGFloat) {
@@ -240,7 +254,9 @@ struct PlayerLayout {
         let miniScale = thumb.width / webSize.width
         webScale = lerp(miniScale, 1, p)
         webOrigin = CGPoint(x: lerp(thumb.minX, 0, p), y: lerp(thumb.minY, top, p))
-        maskHeight = lerp(webSize.width * 9 / 16, webSize.height, p)
+        // La page sous la vidéo (déjà voilée de blanc) est entièrement coupée avant que la carte
+        // ne devienne la barre translucide (p < 0,4) : il ne reste que la vidéo.
+        maskHeight = lerp(webSize.width * 9 / 16, webSize.height, clamp((p - 0.4) / 0.6))
         let restCorner = Self.cardCorner * min(1, (1 - p) * 6)
         maskCorner = lerp(Self.thumbCorner, restCorner, p) / webScale
         card = CGRect(x: lerp(bar.minX, expanded.minX, p),
@@ -258,9 +274,12 @@ struct ClippedHost: UIViewRepresentable, Animatable {
     let content: UIView
     let contentSize: CGSize
     var corner: CGFloat
-    var animatableData: CGFloat {
-        get { corner }
-        set { corner = newValue }
+    /// Voile blanc posé sur la page sous `coverTop` (0 = invisible, 1 = opaque).
+    var cover: CGFloat
+    var coverTop: CGFloat
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(corner, cover) }
+        set { corner = newValue.first; cover = newValue.second }
     }
 
     func makeUIView(context: Context) -> UIView {
@@ -269,6 +288,12 @@ struct ClippedHost: UIViewRepresentable, Animatable {
         clip.layer.cornerCurve = .continuous
         content.autoresizingMask = []
         clip.addSubview(content)
+        let veil = UIView()
+        veil.backgroundColor = .white
+        veil.isUserInteractionEnabled = false
+        veil.alpha = 0
+        veil.tag = Self.veilTag
+        clip.addSubview(veil)
         return clip
     }
 
@@ -276,7 +301,17 @@ struct ClippedHost: UIViewRepresentable, Animatable {
         let frame = CGRect(origin: .zero, size: contentSize)
         if content.frame != frame { content.frame = frame }
         if clip.layer.cornerRadius != corner { clip.layer.cornerRadius = corner }
+        if let veil = clip.viewWithTag(Self.veilTag) {
+            let veilFrame = CGRect(x: 0, y: coverTop, width: contentSize.width,
+                                   height: max(0, contentSize.height - coverTop))
+            if veil.frame != veilFrame { veil.frame = veilFrame }
+            let alpha = min(max(cover, 0), 1)
+            if veil.alpha != alpha { veil.alpha = alpha }
+            veil.isHidden = alpha <= 0.001
+        }
     }
+
+    private static let veilTag = 0xF1A5
 }
 
 private func lerp(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat { a + (b - a) * t }
@@ -298,6 +333,7 @@ struct MiniPlayerBar: View {
     var onDragEnded: (_ translation: CGFloat, _ predicted: CGFloat) -> Void
 
     var body: some View {
+        let _ = perfHit("MiniPlayerBar")
         HStack(spacing: 0) {
             Color.clear.frame(width: PlayerLayout.thumbPadding + thumbWidth)   // la vidéo est dessinée par-dessus
             VStack(alignment: .leading, spacing: 2) {

@@ -9,13 +9,13 @@ final class AppModel: ObservableObject {
 
     enum PlayerMode { case closed, expanded, mini }
 
-    @Published private(set) var playerMode: PlayerMode = .closed { didSet { chromeChanged() } }
+    @Published private(set) var playerMode: PlayerMode = .closed { didSet { chromeChanged(); updateCompact() } }
     @Published private(set) var isLandscape = false { didSet { chromeChanged() } }
 
     /// Geste en cours, en points :
     /// - lecteur déplié : distance tirée vers le bas (vers le mini-lecteur) ;
     /// - mini-lecteur : distance poussée vers le haut (vers le lecteur déplié).
-    @Published var drag: CGFloat = 0
+    @Published var drag: CGFloat = 0 { didSet { updateCompact() } }
     /// Mini-lecteur tiré vers le bas pour le fermer.
     @Published var miniDismiss: CGFloat = 0
     /// Voile noir posé pendant une rotation, le temps que la page se remette en place.
@@ -144,6 +144,21 @@ final class AppModel: ObservableObject {
     var lightStatusBar: Bool { playerMode == .expanded }
 
     private func chromeChanged() { onChromeChange?() }
+
+    /// Lecteur pas entièrement déplié (geste en cours ou mini-lecteur) : la page retire la bande
+    /// blanche arrondie du bas de la vidéo, qui sinon resterait sous la vignette.
+    /// Un seul appel à la page par changement d'état, pas à chaque image du geste.
+    private var compact = false
+    private func updateCompact() {
+        let value = playerMode != .expanded || drag > 0
+        guard value != compact else { return }
+        compact = value
+        player.evaluateJavaScript("document.documentElement.classList.toggle('flux-compact', \(value))")
+    }
+    /// Nouvelle page chargée : elle ne connaît pas encore l'état du lecteur.
+    func reapplyCompact() {
+        player.evaluateJavaScript("document.documentElement.classList.toggle('flux-compact', \(compact))")
+    }
 
     // MARK: Lecteur
 

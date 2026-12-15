@@ -58,6 +58,17 @@ de YouTube), lecteur = page mobile de YouTube dans une vue web (WKWebView), publ
   en haut et qu'aucun panneau de YouTube n'est ouvert (la page signale `panel` ; `PlayerPan` dans `AppModel.swift`).
   Pas de rebond de la vue web du lecteur (il ouvrait un trou noir sous la vidéo).
 - Icône : bouton lecture de YouTube retourné vers la gauche, dessinée par script (`Flux/Assets.xcassets`).
+- Pendant le geste lecteur ↔ mini, la carte reste blanche et opaque (elle ne devient la barre translucide qu'à la
+  fin) et la page sous la vidéo est couverte d'un voile blanc (`ClippedHost`) puis coupée : on ne voit que la vidéo
+  qui rétrécit, jamais la page tassée dans une colonne. La bande blanche du bas de la vidéo est retirée dès que le
+  lecteur n'est plus déplié (classe `flux-compact` posée par l'app, un appel par changement d'état).
+- Fluidité de la page du lecteur : pas d'écouteur tactile non passif sur toute la page (WebKit attendrait le
+  JavaScript de YouTube avant chaque défilement) ; le « mode ambiant » de YouTube (toiles floutées) est retiré ;
+  au défilement, on n'anime que des opacités (pas d'ombre ni d'arrondi animés, qui se repeignent à chaque image).
+- La marge du mini-lecteur en bas du fil change sans animation (animée, elle recalculait les quatre onglets à
+  chaque image de la réduction).
+- Mesures (Debug) : `//native perf reset` puis `//native perf` (images en retard, recalculs de vues) ;
+  `//native drag 300` fige le lecteur au milieu du geste pour une capture.
 - La vue web du lecteur ne change jamais de taille pendant ces transitions : on la rétrécit à l'affichage
   (échelle), sinon YouTube recalcule sa page à chaque image et ça saccade. La découpe (hauteur + coins) est
   faite par un calque UIKit (`ClippedHost` dans `MainView.swift`), pas par `.mask` de SwiftUI qui redessinait
@@ -110,3 +121,7 @@ de YouTube), lecteur = page mobile de YouTube dans une vue web (WKWebView), publ
 - 2026-12-15 (après-midi) : la bande blanche arrondie sous la vidéo s'efface au défilement. Installé sur l'iPhone.
 - 2026-12-15 (après-midi) : bande arrondie gardée au défilement, avec une ombre légère dessous. Installé sur l'iPhone.
 - 2026-12-15 (après-midi) : au défilement, vidéo arrondie en bas avec ombre au lieu de la bande blanche. Installé sur l'iPhone.
+- 2026-12-15 (après-midi) : passe fluidité et bugs du lecteur : écouteurs tactiles passifs, mode ambiant retiré,
+  ombre au défilement en fondu d'opacité, geste vers le mini sans page tassée ni carte transparente, bande blanche
+  retirée du mini-lecteur, marge du fil non animée. Batterie de tests passée sur simulateur. iPhone non joignable :
+  à installer.

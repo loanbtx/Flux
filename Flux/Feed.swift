@@ -138,6 +138,7 @@ struct FeedList<Header: View>: View {
     @Environment(\.verticalSizeClass) private var vSize
 
     var body: some View {
+        let _ = perfHit("FeedList")
         ScrollViewReader { proxy in
             ScrollView {
                 Color.clear.frame(height: 0).id("top")
@@ -274,6 +275,7 @@ struct VideoCard: View {
     @EnvironmentObject private var router: Router
 
     var body: some View {
+        let _ = perfHit("VideoCard")
         Button { actions?.play(video) } label: {
             VStack(alignment: .leading, spacing: 10) {
                 Thumbnail(video: video, corner: 14)

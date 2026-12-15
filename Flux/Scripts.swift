@@ -46,6 +46,11 @@ enum Scripts {
         html.flux-player .ytp-unmute { display: none !important; }
         html.flux-player #player-container-id { top: 0 !important; }
         html.flux-player ytm-app > div:first-child:empty { display: none !important; }
+        /* « Mode ambiant » de YouTube : deux toiles floutées redessinées à chaque image de la vidéo,
+           cachées derrière le lecteur. Invisibles mais coûteuses (défilement, geste) : retirées. */
+        html.flux-player ytm-cinematic-container-renderer,
+        html.flux-player .player-cinematics
+        { display: none !important; }
 
         /* Carte arrondie sous la vidéo : YouTube la dessine avec deux coins noirs posés sur le
            contenu, si bien que les arrondis laissent voir du noir. On les retire et on pose à la
@@ -67,15 +72,30 @@ enum Scripts {
           transition: opacity 0.15s;
         }
         /* Quand la page défile : la bande blanche s'efface et c'est la vidéo qui prend des coins
-           arrondis en bas, avec une ombre douce. Le contenu passe sous un lecteur arrondi. */
-        html.flux-player:not(.flux-landscape) #player-container-id {
-          transition: border-radius 0.2s, box-shadow 0.2s;
+           arrondis en bas, avec une ombre douce. Le contenu passe sous un lecteur arrondi.
+           Pour rester fluide : l'arrondi coupe les enfants du lecteur (pas le lecteur lui-même,
+           sinon l'ombre serait coupée aussi) et n'est pas animé ; l'ombre est celle d'un calque
+           de la forme du bas de la vidéo, derrière elle, qui apparaît en fondu (opacité : rien à repeindre). */
+        html.flux-player:not(.flux-landscape) #player-container-id::before {
+          content: '';
+          position: absolute;
+          left: 0; right: 0; bottom: 0;
+          height: 40px;
+          border-radius: 0 0 14px 14px;
+          box-shadow: 0 6px 16px rgba(0, 0, 0, 0.24);
+          z-index: -1;
+          pointer-events: none;
+          opacity: 0;
+          transition: opacity 0.15s;
         }
-        html.flux-player.flux-scrolled #player-container-id::after { opacity: 0; }
-        html.flux-player.flux-scrolled:not(.flux-landscape) #player-container-id {
+        html.flux-player.flux-scrolled:not(.flux-panel) #player-container-id::after,
+        html.flux-player.flux-compact #player-container-id::after { opacity: 0; }
+        html.flux-player.flux-scrolled:not(.flux-panel):not(.flux-landscape) #player-container-id::before {
+          opacity: 1;
+        }
+        html.flux-player.flux-scrolled:not(.flux-panel):not(.flux-landscape) #player-container-id > * {
           border-radius: 0 0 14px 14px !important;
           overflow: hidden !important;
-          box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22) !important;
         }
         /* Panneaux de YouTube (playlist / Mix, commentaires, description) : collés sous la vidéo
            avec le même arrondi, au lieu de laisser dépasser un morceau de la carte du titre. */
@@ -209,14 +229,18 @@ enum Scripts {
         'button[aria-label*="plein écran" i], button[aria-label*="full screen" i], button[aria-label*="fullscreen" i]';
       // YouTube écoute les événements tactiles autant que le clic : on les intercepte tous,
       // et on déclenche la bascule au relâchement du doigt (touchend) ou au clic.
+      // Les événements tactiles sont écoutés en mode « passif » : un écouteur tactile non passif
+      // sur toute la page oblige WebKit à attendre le JavaScript de YouTube avant chaque
+      // défilement (saccades). En passif, on peut toujours arrêter leur propagation.
       ['touchstart', 'touchend', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click'].forEach(type => {
+        const touch = type.startsWith('touch');
         window.addEventListener(type, (e) => {
           const btn = e.target && e.target.closest && e.target.closest(FULLSCREEN_BUTTONS);
           if (!btn) return;
-          e.preventDefault();
+          if (!touch) e.preventDefault();
           e.stopImmediatePropagation();
           if (type === 'touchend' || type === 'click') toggleFullscreen();
-        }, {capture: true, passive: false});
+        }, {capture: true, passive: touch});
       });
 
       function skipAds() {
@@ -315,7 +339,11 @@ enum Scripts {
           const b = e.getBoundingClientRect();
           return b.height > 0 && b.top < innerHeight - 1;
         });
-        if (open !== lastPanel) { lastPanel = open; post({panel: open}); }
+        if (open !== lastPanel) {
+          lastPanel = open;
+          document.documentElement.classList.toggle('flux-panel', open);
+          post({panel: open});
+        }
       }
 
       // Page du lecteur défilée : la bande arrondie sous la vidéo s'efface (voir le CSS).
@@ -329,7 +357,7 @@ enum Scripts {
         if (window.__fluxTestMute) document.querySelectorAll('video').forEach(v => { v.muted = true; });
         ensureStyle();
         applyLandscape();
-        if (ROLE === 'player') { skipAds(); reportPanel(); }
+        if (ROLE === 'player') { skipAds(); reportPanel(); bindSwipe(); }
         if (ROLE === 'browser' || tickCount % 5 === 0) hideOpenAppButtons();
         if (ROLE === 'browser') reportTopColor();
         if (typeof checkRedirect === 'function') checkRedirect();
@@ -438,7 +466,9 @@ enum Scripts {
         if (!area || !area.contains(e.target)) return;
         swipe = {x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), vertical: false};
       }, {capture: true, passive: true});
-      window.addEventListener('touchmove', (e) => {
+      // touchmove / touchend : écoutés sur la zone de la vidéo seulement (voir plus haut,
+      // un écouteur non passif sur toute la page ralentit tout le défilement).
+      function onSwipeMove(e) {
         if (!swipe) return;
         const dx = e.touches[0].clientX - swipe.x, dy = e.touches[0].clientY - swipe.y;
         if (!swipe.vertical && Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx) * 1.5) swipe.vertical = true;
@@ -446,8 +476,8 @@ enum Scripts {
         // faire : c'est le geste natif de l'app (le lecteur suit le doigt) qui le prend,
         // et WebKit l'annulerait si la page bloquait le toucher.
         if (swipe.vertical && dy < 0) e.preventDefault();
-      }, {capture: true, passive: false});
-      window.addEventListener('touchend', (e) => {
+      }
+      function onSwipeEnd(e) {
         if (!swipe) return;
         const s = swipe; swipe = null;
         if (!s.vertical) return;
@@ -457,7 +487,16 @@ enum Scripts {
         e.preventDefault();
         e.stopImmediatePropagation();
         if (dy < 0) requestFullscreen(true);
-      }, {capture: true, passive: false});
+      }
+      // YouTube peut recréer la zone du lecteur : on vérifie à chaque passage de `tick`.
+      let swipeArea = null;
+      function bindSwipe() {
+        const area = playerArea();
+        if (!area || area === swipeArea) return;
+        swipeArea = area;
+        area.addEventListener('touchmove', onSwipeMove, {capture: true, passive: false});
+        area.addEventListener('touchend', onSwipeEnd, {capture: true, passive: false});
+      }
 
       // --- Aiguillage entre le fil et le lecteur ---
       function parseURL(u) { try { return new URL(u, location.href); } catch (e) { return null; } }

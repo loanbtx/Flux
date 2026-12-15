@@ -10,6 +10,7 @@ struct NativeRoot: View {
     var miniVisible: Bool
 
     var body: some View {
+        let _ = perfHit("NativeRoot")
         ZStack {
             ForEach(Router.Tab.allCases) { tab in
                 NavigationStack(path: router.path(for: tab)) {
@@ -26,6 +27,9 @@ struct NativeRoot: View {
                 Color.clear.frame(height: miniVisible ? PlayerLayout.barHeight + PlayerLayout.barMargin : 0)
                 TabBar(router: router)
             }
+            // Sans animation : animée avec le ressort du lecteur, cette marge faisait recalculer
+            // la mise en page des quatre onglets du fil à chaque image (saccade à la réduction).
+            .transaction { $0.animation = nil }
         }
         .environmentObject(router)
         .environmentObject(session)
@@ -65,6 +69,7 @@ struct TabBar: View {
     @ObservedObject var router: Router
 
     var body: some View {
+        let _ = perfHit("TabBar")
         HStack(spacing: 0) {
             ForEach(Router.Tab.allCases) { tab in
                 let selected = router.tab == tab
