@@ -47,10 +47,9 @@ final class WebController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScrip
         } else if let href = body["openVideo"] as? String, let url = URL(string: href) {
             app.openVideo(url)
         } else if let href = body["openInBrowser"] as? String, let url = URL(string: href) {
-            app.openInBrowser(url)
-        } else if role == .browser, let css = body["topColor"] as? String,
-                  let rgb = Self.parseCSSColor(css) {
-            app.setTopColor(red: rgb.0, green: rgb.1, blue: rgb.2)
+            app.route(url)
+        } else if let type = body["media"] as? String {
+            if role == .player { app.mediaEvent(type, ad: body["ad"] as? Bool ?? false) }
         }
     }
 
@@ -61,11 +60,6 @@ final class WebController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScrip
             .compactMap(Double.init)
         guard numbers.count >= 3 else { return nil }
         return (numbers[0] / 255, numbers[1] / 255, numbers[2] / 255)
-    }
-
-    @objc func pullToRefresh(_ sender: UIRefreshControl) {
-        webView?.reload()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { sender.endRefreshing() }
     }
 
     /// YouTube, Google (connexion, consentement) et leurs CDN restent dans l'app ;
@@ -104,7 +98,7 @@ final class WebController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScrip
             }
             // Une chaîne, une recherche… ouverte depuis le lecteur part dans le fil.
             if role == .player && isYouTubePage(url) && !isWatch(url) {
-                app?.openInBrowser(url)
+                app?.route(url)
                 decisionHandler(.cancel); return
             }
         }
@@ -117,6 +111,15 @@ final class WebController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScrip
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         applyFill()
+        // La page connaît la version exacte du site : le client natif s'aligne dessus.
+        guard role == .player else { return }
+        webView.evaluateJavaScript(
+            "window.ytcfg ? JSON.stringify([ytcfg.get('INNERTUBE_CLIENT_VERSION'), ytcfg.get('VISITOR_DATA')]) : null"
+        ) { result, _ in
+            guard let json = result as? String,
+                  let pair = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String?] else { return }
+            Task { await YouTubeAPI.shared.update(clientVersion: pair.first ?? nil, visitorData: pair.count > 1 ? pair[1] : nil) }
+        }
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
@@ -138,7 +141,7 @@ final class WebController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScrip
                  windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let url = action.request.url {
             if isWatch(url) { app?.openVideo(url) }
-            else if isInternal(url) { (role == .browser ? webView : app?.browser)?.load(URLRequest(url: url)) }
+            else if isInternal(url) { app?.route(url) }
             else { UIApplication.shared.open(url) }
         }
         return nil

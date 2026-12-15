@@ -1,10 +1,15 @@
 # Flux — contexte pour Claude
 
-App iPhone personnelle pour regarder YouTube : le site mobile de YouTube dans des vues web (WKWebView),
-avec une interface proche de l'app officielle et les publicités bloquées.
+App iPhone personnelle pour regarder YouTube : fil natif en SwiftUI (données lues directement dans l'API interne
+de YouTube), lecteur = page mobile de YouTube dans une vue web (WKWebView), publicités bloquées.
 
 ## Ce que fait l'app
-- Deux vues web : le fil (accueil, abonnements, recherche, chaînes) et le lecteur, ouvert par-dessus.
+- Fil natif : onglets Accueil, Abonnements, Recherche (suggestions, recherches récentes), Vous (compte, historique,
+  à regarder plus tard, « J'aime »), pages de chaîne (Vidéos / Shorts). Défilement infini, tirer pour actualiser.
+- Une seule vue web : le lecteur, ouvert par-dessus. Les liens touchés dedans (chaîne, playlist) s'ouvrent dans le
+  fil natif (`route` dans `AppModel.swift`, via `navigation/resolve_url`).
+- Connexion : feuille web sur la page Google (l'utilisateur se connecte lui-même) ; l'app réutilise ensuite les
+  cookies des vues web pour signer ses appels (en-tête `SAPISIDHASH`).
 - Mini-lecteur en bas de l'écran pour continuer à écouter en naviguant (toucher ou balayer vers le haut = déplier,
   balayer vers le bas = fermer).
 - Plein écran façon YouTube : double-toucher à gauche / droite = ±10 s, barre de lecture large,
@@ -14,22 +19,33 @@ avec une interface proche de l'app officielle et les publicités bloquées.
 
 ## Où est quoi
 - `Flux/FluxApp.swift` : point d'entrée (UIKit), contrôleur racine qui règle la barre d'état et la barre d'accueil.
-- `Flux/AppModel.swift` : état de l'app (mode du lecteur, orientation, gestes), les deux vues web, geste « tirer la vidéo vers le bas ».
+- `Flux/AppModel.swift` : état de l'app (mode du lecteur, orientation, gestes), vue web du lecteur, vignette de
+  chargement, `play` / `openVideo` / `route`, geste « tirer la vidéo vers le bas ».
+- `Flux/YouTubeAPI.swift` : client de l'API interne (client MWEB, version et identifiant visiteur relus une fois par jour).
+- `Flux/YTModels.swift`, `Flux/YTParser.swift` : modèles et lecture des réponses (formats lockupViewModel,
+  videoWithContextRenderer, shortsLockupViewModel, en-tête de chaîne…).
+- `Flux/NativeRoot.swift` (onglets), `Flux/Navigation.swift` (routeur, compte), `Flux/Feed.swift` (listes, cartes),
+  `Flux/Screens.swift` (écrans, feuille web), `Flux/RemoteImage.swift` (cache d'images).
 - `Flux/MainView.swift` : écran principal, mise en page continue du lecteur (`PlayerLayout`), mini-lecteur.
 - `Flux/WebViews.swift` : délégués des vues web, blocage pub, rotation forcée (`OrientationController`).
 - `Flux/PlayerModel.swift` : état du lecteur lu dans la page et commandes envoyées.
 - `Flux/PlayerOverlay.swift` : commandes du plein écran, panneau de réglages, barre de lecture.
 - `Flux/Scripts.swift` : JavaScript injecté dans YouTube.
 - `Flux/DebugConsole.swift` : outils de test (versions Debug seulement) :
-  mode muet `defaults write com.perso.flux FluxTestMute -bool YES`, et console `Documents/flux-command.js`.
+  mode muet `defaults write com.perso.flux FluxTestMute -bool YES`, et console `Documents/flux-command.js`
+  (JavaScript, ou `//native state|tab home|search …|play <id>|channel <UC…>|route <url>|minimize|close`,
+  voir `DebugCommands.swift`).
 
 ## Principes de l'interface
 - Inspiration : les interactions de Taras (@tar_uniqueee, designer chez Shopify), notamment son « Music player expand interaction ».
 - Le lecteur déplié est une seule surface collée sous la barre d'état (pas de fil visible derrière, pas de poignée) :
   avec les commentaires de YouTube par-dessus, plusieurs couches devenaient confuses. Le fil ne réapparaît,
   en retrait et assombri, que pendant le geste vers le mini-lecteur.
-- Le fil passe sous la barre d'état (flou natif par-dessus) : l'en-tête de YouTube est décalé en CSS avec
-  `env(safe-area-inset-top)` (voir `Scripts.swift`).
+- Le fil est natif : barres iOS standard avec leur flou, barre d'onglets maison (hauteur `pivotBarHeight`),
+  le mini-lecteur flotte juste au-dessus. Les écrans du fil n'observent pas l'état du lecteur (`FluxActions`),
+  sinon chaque image d'un geste redessinerait tout le fil.
+- Accueil déconnecté et sans historique : YouTube ne renvoie aucune vidéo (message « historique désactivé ») ;
+  c'est normal, l'app affiche ce message avec un bouton de connexion.
 - Une seule mise en page continue entre mini-lecteur et lecteur déplié, qui suit le doigt.
 - La vue web du lecteur ne change jamais de taille pendant ces transitions : on la rétrécit à l'affichage
   (échelle), sinon YouTube recalcule sa page à chaque image et ça saccade. La découpe (hauteur + coins) est
@@ -66,3 +82,9 @@ avec une interface proche de l'app officielle et les publicités bloquées.
   À faire : juger sur l'iPhone la fluidité de la réduction et le son au démarrage d'une vidéo (après une pub
   et sans pub). Pour installer depuis l'autre Mac : se connecter au compte Apple dans Xcode (Réglages → Comptes),
   sinon la signature échoue (« No Accounts »).
+- 2026-12-15 (fin de matinée) : option B : fil natif en SwiftUI à la place de la vue web du fil (API interne de
+  YouTube, cookies des vues web), lecteur web conservé. Vignette affichée tout de suite à l'ouverture d'une vidéo,
+  titre immédiat dans le mini-lecteur, événements lecture/pause poussés par la page. Testé sur simulateur (muet) :
+  recherche + défilement infini, chaîne (vidéos, Shorts en grille), lien de chaîne depuis le lecteur, mini-lecteur,
+  geste vers le bas, plein écran paysage et retour, feuille de connexion. Installé sur l'iPhone.
+  À faire sur l'iPhone : se connecter (onglet Vous), vérifier accueil / abonnements / historique connectés.

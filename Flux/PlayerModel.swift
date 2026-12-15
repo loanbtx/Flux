@@ -41,6 +41,13 @@ final class PlayerModel: ObservableObject {
 
     weak var webView: WKWebView?
 
+    /// Nouvelle vidéo demandée : titre connu tout de suite, compteurs remis à zéro.
+    func setPlaceholderTitle(_ text: String) {
+        title = text
+        time = 0
+        duration = 0
+    }
+
     /// Relit l'état du lecteur dans la page.
     func refresh() async {
         guard let webView,

@@ -67,21 +67,18 @@ struct ContentView: View {
 
     // MARK: Fil
 
-    /// Le fil recule (plus petit, plus sombre, coins arrondis) quand le lecteur se déplie ;
+    /// Le fil (natif) recule (plus petit, plus sombre) quand le lecteur se déplie ;
     /// on aperçoit son bord en haut, sous la barre d'état.
     private func feed(_ layout: PlayerLayout, insets: EdgeInsets) -> some View {
         let recede = app.playerMode == .closed ? 0 : layout.feedRecede
         return ZStack(alignment: .top) {
-            (isLandscape ? Color.black : app.topColor)
-            // La page passe sous la barre d'état (elle s'y décale elle-même, voir Scripts) ;
-            // un flou natif garde l'heure lisible quand le fil défile dessous.
-            WebViewHost(webView: app.browser)
-            if !isLandscape {
-                Rectangle()
-                    .fill(app.topIsDark ? AnyShapeStyle(Color.black.opacity(0.8)) : AnyShapeStyle(.bar))
-                    .frame(height: insets.top)
-                    .allowsHitTesting(false)
-            }
+            Color(uiColor: .systemBackground)
+            // Le fil garde ses propres marges (barre d'état, barre d'accueil).
+            NativeRoot(router: app.router, session: app.session, actions: app.actions,
+                       miniVisible: app.playerMode == .mini)
+                // La zone parente ignore les marges de l'écran : on les rend au fil,
+                // pour que ses barres passent sous la barre d'état avec leur flou.
+                .safeAreaPadding(insets)
             Color.black
                 .opacity(0.4 * recede)
                 .allowsHitTesting(false)
@@ -102,6 +99,7 @@ struct ContentView: View {
             if !layout.fullscreen {
                 MiniPlayerBar(
                     model: app.playerModel,
+                    fallbackTitle: app.nowPlaying?.title ?? "",
                     thumbWidth: layout.thumb.width,
                     onExpand: { app.expand() },
                     onClose: { app.closePlayer() },
@@ -167,8 +165,8 @@ struct ContentView: View {
 /// Toutes les positions du lecteur pour un avancement `p` entre le mini-lecteur (0)
 /// et le lecteur déplié (1). En plein écran, la vidéo occupe tout l'écran.
 struct PlayerLayout {
-    /// Hauteur de la barre d'onglets de YouTube en bas du fil.
-    static let pivotBarHeight: CGFloat = 48
+    /// Hauteur de la barre d'onglets du fil (au-dessus de la barre d'accueil).
+    static let pivotBarHeight: CGFloat = 49
     static let barHeight: CGFloat = 64
     static let barMargin: CGFloat = 8
     static let thumbPadding: CGFloat = 7
@@ -292,6 +290,7 @@ private func clamp(_ x: CGFloat) -> CGFloat { min(max(x, 0), 1) }
 /// tirer vers le bas = fermer.
 struct MiniPlayerBar: View {
     @ObservedObject var model: PlayerModel
+    var fallbackTitle: String
     var thumbWidth: CGFloat
     var onExpand: () -> Void
     var onClose: () -> Void
@@ -302,7 +301,7 @@ struct MiniPlayerBar: View {
         HStack(spacing: 0) {
             Color.clear.frame(width: PlayerLayout.thumbPadding + thumbWidth)   // la vidéo est dessinée par-dessus
             VStack(alignment: .leading, spacing: 2) {
-                Text(model.title.isEmpty ? "Chargement…" : model.title)
+                Text(model.title.isEmpty ? (fallbackTitle.isEmpty ? "Chargement…" : fallbackTitle) : model.title)
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
                 if model.duration > 0 {

@@ -1,8 +1,8 @@
 import SwiftUI
 import WebKit
 
-/// État de l'app : les deux vues web (le fil et le lecteur), le mode du lecteur,
-/// l'orientation, et les gestes qui font passer le lecteur d'un état à l'autre.
+/// État de l'app : le fil natif (onglets, compte), la vue web du lecteur, le mode
+/// du lecteur, l'orientation, et les gestes qui font passer le lecteur d'un état à l'autre.
 @MainActor
 final class AppModel: ObservableObject {
     static let home = URL(string: "https://m.youtube.com/")!
@@ -11,8 +11,6 @@ final class AppModel: ObservableObject {
 
     @Published private(set) var playerMode: PlayerMode = .closed { didSet { chromeChanged() } }
     @Published private(set) var isLandscape = false { didSet { chromeChanged() } }
-    @Published private(set) var topColor: Color = .white
-    @Published private(set) var topIsDark = false { didSet { chromeChanged() } }
 
     /// Geste en cours, en points :
     /// - lecteur déplié : distance tirée vers le bas (vers le mini-lecteur) ;
@@ -26,13 +24,23 @@ final class AppModel: ObservableObject {
     /// Prévient le contrôleur racine qu'il faut relire le style de la barre d'état.
     var onChromeChange: (() -> Void)?
 
-    let browser: WKWebView
     let player: WKWebView
     /// Conteneur de la vue web du lecteur : c'est lui qui porte le geste « tirer vers le bas ».
     let playerContainer = UIView()
     let playerModel = PlayerModel()
 
-    private let browserController: WebController
+    // Fil natif. Objets séparés : les écrans du fil n'observent pas l'état du lecteur,
+    // qui change à chaque image pendant un geste.
+    let router = Router()
+    let session = SessionModel()
+    let actions = FluxActions()
+
+    /// Vidéo en cours, connue avant que la page du lecteur soit chargée : sa vignette
+    /// remplit le lecteur pendant le chargement, son titre s'affiche dans le mini-lecteur.
+    @Published private(set) var nowPlaying: YT.Video?
+    private let placeholder = UIImageView()
+    private var placeholderTask: Task<Void, Never>?
+
     private let playerController: WebController
     private var playerPan: PlayerPan?
     private var rulesReady = false
@@ -43,11 +51,8 @@ final class AppModel: ObservableObject {
     static let spring = Animation.spring(response: 0.42, dampingFraction: 0.86)
 
     init() {
-        browserController = WebController(role: .browser)
         playerController = WebController(role: .player)
-        browser = Self.makeWebView(controller: browserController)
         player = Self.makeWebView(controller: playerController)
-        browser.scrollView.backgroundColor = .white
         // La vue du lecteur est placée à la main : pas de marges automatiques d'iOS.
         player.scrollView.contentInsetAdjustmentBehavior = .never
         player.backgroundColor = .black
@@ -56,29 +61,37 @@ final class AppModel: ObservableObject {
         player.frame = playerContainer.bounds
         player.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         playerContainer.addSubview(player)
-        browserController.app = self
         playerController.app = self
 
-        let refresh = UIRefreshControl()
-        refresh.tintColor = .gray
-        refresh.addTarget(browserController, action: #selector(WebController.pullToRefresh(_:)), for: .valueChanged)
-        browser.scrollView.refreshControl = refresh
+        // Vignette posée sur la vidéo pendant le chargement de la page du lecteur.
+        placeholder.contentMode = .scaleAspectFill
+        placeholder.clipsToBounds = true
+        placeholder.backgroundColor = .black
+        placeholder.isUserInteractionEnabled = false
+        placeholder.alpha = 0
+        playerContainer.addSubview(placeholder)
+
+        actions.play = { [weak self] in self?.play($0) }
+        actions.playShort = { [weak self] short in
+            var v = YT.Video(id: short.id, title: short.title)
+            v.thumbnail = short.thumbnail
+            self?.play(v)
+        }
+        actions.openURL = { [weak self] in self?.route($0) }
+        Task { await session.refresh() }
 
         playerPan = PlayerPan(webView: player, host: playerContainer, app: self)
         OrientationController.onExitRequested = { [weak self] in self?.exitFullscreen() }
 
         #if DEBUG
-        DebugConsole.start { [weak self] target in
-            target == "player" ? self?.player : self?.browser
-        }
+        DebugConsole.start(target: { [weak self] _ in self?.player },
+                           native: { [weak self] command in await self?.debugCommand(command) ?? "pas d'app" })
         #endif
 
         // Les règles de blocage réseau doivent être prêtes avant le premier chargement.
-        ContentBlocker.install(on: [browser.configuration.userContentController,
-                                    player.configuration.userContentController]) { [weak self] in
+        ContentBlocker.install(on: [player.configuration.userContentController]) { [weak self] in
             guard let self else { return }
             rulesReady = true
-            browser.load(URLRequest(url: Self.home))
             if let url = pendingVideo { pendingVideo = nil; player.load(URLRequest(url: url)) }
         }
     }
@@ -122,31 +135,106 @@ final class AppModel: ObservableObject {
 
     var isFullscreen: Bool { isLandscape && playerMode == .expanded }
     var statusBarHidden: Bool { isLandscape }
-    /// Texte blanc dans la barre d'état : au-dessus du lecteur déplié (fond noir)
-    /// ou d'un haut de page sombre.
-    var lightStatusBar: Bool { playerMode == .expanded || topIsDark }
+    /// Texte blanc dans la barre d'état au-dessus du lecteur déplié (fond noir).
+    var lightStatusBar: Bool { playerMode == .expanded }
 
     private func chromeChanged() { onChromeChange?() }
 
-    func setTopColor(red: Double, green: Double, blue: Double) {
-        topColor = Color(red: red, green: green, blue: blue)
-        let luminance = 0.299 * red + 0.587 * green + 0.114 * blue
-        let dark = luminance < 0.5
-        if dark != topIsDark { topIsDark = dark }
-    }
-
     // MARK: Lecteur
 
+    /// Vidéo touchée dans le fil natif.
+    func play(_ video: YT.Video) {
+        nowPlaying = video
+        playerModel.setPlaceholderTitle(video.title)
+        showPlaceholder(video.thumbnail)
+        openVideo(video.watchURL)
+    }
+
+    /// Vidéo ouverte par une adresse (lien dans la page du lecteur, feuille web).
     func openVideo(_ url: URL) {
         NSLog("[Flux] ouvre la vidéo %@", url.absoluteString)
-        browser.evaluateJavaScript("window.__flux && window.__flux.pauseAll()")
+        var url = url
+        // Un Short s'ouvre comme une vidéo normale dans le lecteur.
+        if url.path.hasPrefix("/shorts/") {
+            url = URL(string: "https://m.youtube.com/watch?v=\(url.lastPathComponent)")!
+        }
+        let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "v" })?.value
+        if let id, id != nowPlaying?.id {
+            // Ouverte sans passer par le fil : vignette standard de la vidéo.
+            nowPlaying = YT.Video(id: id, title: "")
+            playerModel.setPlaceholderTitle("")
+            showPlaceholder(URL(string: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg"))
+        }
         if rulesReady { player.load(URLRequest(url: url)) } else { pendingVideo = url }
         setMode(.expanded)
     }
 
-    func openInBrowser(_ url: URL) {
-        browser.load(URLRequest(url: url))
-        if playerMode == .expanded { minimize() }
+    /// Lien vers autre chose qu'une vidéo (chaîne, playlist…), depuis la page du lecteur
+    /// ou une feuille web : on demande à YouTube ce que c'est, puis on l'ouvre dans le fil natif.
+    func route(_ url: URL) {
+        let host = url.host?.lowercased() ?? ""
+        if host == "youtu.be" || url.path.hasPrefix("/watch") || url.path.hasPrefix("/shorts/") {
+            openVideo(url); return
+        }
+        Task {
+            switch await YouTubeAPI.shared.resolve(url) {
+            case .video(let id, let list):
+                var v = YT.Video(id: id, title: "")
+                v.playlistId = list
+                v.thumbnail = URL(string: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg")
+                play(v)
+            case .channel(let id):
+                if playerMode == .expanded { minimize() }
+                router.push(.channel(id: id, title: nil))
+            case .playlist(let id):
+                if playerMode == .expanded { minimize() }
+                router.push(.browse(title: "Playlist", id: "VL" + id))
+            case .other:
+                if playerMode == .expanded { minimize() }
+                router.webSheet = WebSheetRequest(url: url, isLogin: false)
+            }
+        }
+    }
+
+    // MARK: Vignette de chargement
+
+    private func showPlaceholder(_ url: URL?) {
+        placeholderTask?.cancel()
+        layoutPlaceholder()
+        placeholder.image = url.flatMap { ImageLoader.shared.cached($0) }
+        placeholder.alpha = isLandscape ? 0 : 1
+        guard let url else { return }
+        placeholderTask = Task { [weak self] in
+            if self?.placeholder.image == nil, let image = await ImageLoader.shared.image(for: url) {
+                guard !Task.isCancelled else { return }
+                self?.placeholder.image = image
+            }
+            // Filet de sécurité : la vignette ne reste jamais plus de 10 s.
+            try? await Task.sleep(for: .seconds(10))
+            guard !Task.isCancelled else { return }
+            self?.hidePlaceholder()
+        }
+    }
+
+    func hidePlaceholder() {
+        guard placeholder.alpha > 0 else { return }
+        placeholderTask?.cancel()
+        UIView.animate(withDuration: 0.25) { self.placeholder.alpha = 0 }
+    }
+
+    /// Même place que la vidéo dans la page : en haut, au format 16:9.
+    private func layoutPlaceholder() {
+        let width = playerContainer.bounds.width > 0 ? playerContainer.bounds.width
+            : (playerContainer.window?.bounds.width ?? UIScreen.main.bounds.width)
+        placeholder.frame = CGRect(x: 0, y: 0, width: width, height: width * 9 / 16)
+        placeholder.autoresizingMask = [.flexibleWidth]
+    }
+
+    /// Événement de la vidéo dans la page (lecture, pause…) : état relu tout de suite.
+    func mediaEvent(_ type: String, ad: Bool) {
+        if type == "playing" && !ad { hidePlaceholder() }
+        Task { await playerModel.refresh() }
     }
 
     func expand() {
@@ -163,6 +251,7 @@ final class AppModel: ObservableObject {
     func closePlayer() {
         if OrientationController.isForced { OrientationController.force(landscape: false) }
         player.evaluateJavaScript("window.__flux && window.__flux.pauseAll()")
+        nowPlaying = nil
         setMode(.closed)
         // On vide la page une fois le lecteur sorti de l'écran.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
@@ -211,7 +300,7 @@ final class AppModel: ObservableObject {
     func setLandscape(_ value: Bool) {
         guard value != isLandscape else { return }
         isLandscape = value
-        browserController.setFill(false)
+        if value { placeholder.alpha = 0 }
         if playerMode == .expanded { showVeil() }
         drag = 0
         applyFill()

@@ -38,11 +38,25 @@ enum DebugConsole {
 
     /// `target` renvoie la vue web visée : le fil par défaut, le lecteur si le
     /// fichier commence par `//player`.
-    static func start(_ target: @escaping (String) -> WKWebView?) {
+    /// Un fichier qui commence par `//native ` est une commande pour l'app elle-même
+    /// (onglet, recherche, état…), pour les tests de l'interface native.
+    static func start(target: @escaping (String) -> WKWebView?,
+                      native: @escaping @MainActor (String) async -> String) {
         let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("flux-command.js")
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
             guard let js = try? String(contentsOf: file, encoding: .utf8) else { return }
+            if js.hasPrefix("//native ") {
+                try? FileManager.default.removeItem(at: file)
+                let command = String(js.dropFirst("//native ".count)).trimmingCharacters(in: .whitespacesAndNewlines)
+                Task { @MainActor in
+                    let text = await native(command)
+                    NSLog("[Flux] commande %@ → %@", command, text)
+                    try? text.write(to: file.deletingLastPathComponent().appendingPathComponent("flux-result.txt"),
+                                    atomically: true, encoding: .utf8)
+                }
+                return
+            }
             guard let webView = MainActor.assumeIsolated({ target(js.hasPrefix("//player") ? "player" : "browser") })
             else { return }
             try? FileManager.default.removeItem(at: file)

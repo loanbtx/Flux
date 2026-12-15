@@ -453,6 +453,19 @@ enum Scripts {
         }, true);
       }
 
+      // --- Événements de la vidéo : l'app relit l'état tout de suite (au lieu d'attendre
+      //     sa prochaine lecture régulière) et retire la vignette de chargement. ---
+      if (ROLE === 'player') {
+        ['playing', 'pause', 'ended', 'loadedmetadata', 'ratechange'].forEach(type => {
+          document.addEventListener(type, (e) => {
+            if (!(e.target instanceof HTMLVideoElement)) return;
+            const p = document.querySelector('.html5-video-player');
+            const ad = !!p && (p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting'));
+            post({media: type, ad});
+          }, true);
+        });
+      }
+
       window.__flux = {
         setBackground(value) {
           const v = document.querySelector('.html5-video-player video') || document.querySelector('video');
