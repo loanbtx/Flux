@@ -125,3 +125,5 @@ de YouTube), lecteur = page mobile de YouTube dans une vue web (WKWebView), publ
   ombre au défilement en fondu d'opacité, geste vers le mini sans page tassée ni carte transparente, bande blanche
   retirée du mini-lecteur, marge du fil non animée. Batterie de tests passée sur simulateur. iPhone non joignable :
   à installer.
+- 2026-12-15 : passe fluidité et bugs du lecteur enregistrée sur GitHub (c97687a).
+  Reste à faire : l'installer sur l'iPhone (il n'était pas joignable) et y juger la fluidité.
