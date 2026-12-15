@@ -46,6 +46,9 @@ de YouTube), lecteur = page mobile de YouTube dans une vue web (WKWebView), publ
   sinon chaque image d'un geste redessinerait tout le fil.
 - Accueil déconnecté et sans historique : YouTube ne renvoie aucune vidéo (message « historique désactivé ») ;
   c'est normal, l'app affiche ce message avec un bouton de connexion.
+- Page du lecteur : la carte arrondie sous la vidéo chevauche le bas de la vidéo (bande blanche arrondie posée
+  sur `#player-container-id`, coins noirs de YouTube retirés), et les panneaux de YouTube (Mix, commentaires)
+  démarrent au même endroit : une seule carte, la vidéo se voit dans les coins (`Scripts.swift`).
 - Une seule mise en page continue entre mini-lecteur et lecteur déplié, qui suit le doigt.
 - La vue web du lecteur ne change jamais de taille pendant ces transitions : on la rétrécit à l'affichage
   (échelle), sinon YouTube recalcule sa page à chaque image et ça saccade. La découpe (hauteur + coins) est
@@ -88,3 +91,5 @@ de YouTube), lecteur = page mobile de YouTube dans une vue web (WKWebView), publ
   recherche + défilement infini, chaîne (vidéos, Shorts en grille), lien de chaîne depuis le lecteur, mini-lecteur,
   geste vers le bas, plein écran paysage et retour, feuille de connexion. Installé sur l'iPhone.
   À faire sur l'iPhone : se connecter (onglet Vous), vérifier accueil / abonnements / historique connectés.
+- 2026-12-15 (midi) : vidéo qui passe sous la carte arrondie du lecteur, panneaux Mix / commentaires collés sous
+  la vidéo (plus de bout de titre qui dépasse). Vérifié sur simulateur, installé sur l'iPhone.

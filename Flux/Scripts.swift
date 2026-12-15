@@ -47,6 +47,34 @@ enum Scripts {
         html.flux-player #player-container-id { top: 0 !important; }
         html.flux-player ytm-app > div:first-child:empty { display: none !important; }
 
+        /* Carte arrondie sous la vidéo : YouTube la dessine avec deux coins noirs posés sur le
+           contenu, si bien que les arrondis laissent voir du noir. On les retire et on pose à la
+           place une bande de la couleur de la page, arrondie, sur le bas de la vidéo : la vidéo
+           passe sous la carte et se voit dans les coins. La bande suit le lecteur (fixe) quand
+           la page défile. Pas en paysage (plein écran). */
+        html.flux-player .watch-below-the-player::before,
+        html.flux-player .watch-below-the-player::after
+        { display: none !important; }
+        html.flux-player:not(.flux-landscape) #player-container-id::after {
+          content: '';
+          position: absolute;
+          left: 0; right: 0; bottom: -1px;
+          height: 15px;
+          background: #fff;
+          border-radius: 14px 14px 0 0;
+          z-index: 50;
+          pointer-events: none;
+        }
+        /* Panneaux de YouTube (playlist / Mix, commentaires, description) : collés sous la vidéo
+           avec le même arrondi, au lieu de laisser dépasser un morceau de la carte du titre. */
+        html.flux-player:not(.flux-landscape) ytm-engagement-panel {
+          top: calc(56.25vw - 14px) !important;
+          height: calc(100dvh - 56.25vw + 14px) !important;
+        }
+        html.flux-player:not(.flux-landscape) ytm-engagement-panel .engagement-panel-container {
+          border-radius: 14px 14px 0 0 !important;
+        }
+
         /* Fil : la vue web passe sous la barre d'état ; l'en-tête et la barre de filtres
            de YouTube se décalent d'autant, et sortent entièrement quand ils se cachent. */
         html.flux-browser ytm-mobile-topbar-renderer {
