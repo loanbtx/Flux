@@ -73,7 +73,7 @@ de YouTube), lecteur = page mobile de YouTube dans une vue web (WKWebView), publ
   (échelle), sinon YouTube recalcule sa page à chaque image et ça saccade. La découpe (hauteur + coins) est
   faite par un calque UIKit (`ClippedHost` dans `MainView.swift`), pas par `.mask` de SwiftUI qui redessinait
   toute la vue web à chaque image. Pas d'ombre ni de `clipShape` sur les grandes vues pendant le geste.
-- Dépôt : github.com/loanbtx/Flux (privé, branche `main`).
+- Dépôt : github.com/loanbtx/Flux (public, branche `main`).
 - Dossier : `~/Dropbox/00_Claude_Code/Flux` (avant : `~/Developer/Flux`), synchronisé entre le Mac mini et le MacBook.
 
 ## Compiler et installer
@@ -127,3 +127,4 @@ de YouTube), lecteur = page mobile de YouTube dans une vue web (WKWebView), publ
   à installer.
 - 2026-12-15 : passe fluidité et bugs du lecteur enregistrée sur GitHub (c97687a).
   Reste à faire : l'installer sur l'iPhone (il n'était pas joignable) et y juger la fluidité.
+- 2026-12-17 : dépôt GitHub passé en public.
